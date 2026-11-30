@@ -26,7 +26,14 @@ pub static CARGO_DL: Registry = Registry {
     upstream: "https://static.crates.io/crates/",
     index: false,
     normalize: None,
-    patterns: &[Pattern { re: r"^(?<name>[^/]+)/(?<version>[^/]+)", rewrite: None }],
+    patterns: &[
+        // crates.io's API download redirects to the archive itself: serde/serde-1.0.200.crate.
+        Pattern {
+            re: r"^(?<name>[^/]+)/[^/]*?-(?<version>\d+\.\d+\.\d+[^/]*)\.crate$",
+            rewrite: None,
+        },
+        Pattern { re: r"^(?<name>[^/]+)/(?<version>[^/]+)", rewrite: None },
+    ],
     published: Some(Published {
         url: "https://crates.io/api/v1/crates/{name}/{version}",
         pointer: "/version/created_at",
