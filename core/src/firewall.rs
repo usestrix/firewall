@@ -1,4 +1,4 @@
-use crate::config::{AllowedPackage, FirewallConfig};
+use crate::config::{FirewallConfig, PackageEntry};
 use crate::policies::filters::age::Age;
 use crate::policies::filters::denylist::Denylist;
 use crate::policies::filters::osv::Osv;
@@ -15,7 +15,7 @@ pub struct Firewall {
     patterns: HashMap<&'static str, Vec<Regex>>,
     filters: Vec<Box<dyn Filter>>,
     /// Each lift expires at its time, or lasts until the firewall stops. Never saved.
-    age_lifted: Mutex<Vec<(String, AllowedPackage, Option<Instant>)>>,
+    age_lifted: Mutex<Vec<(String, PackageEntry, Option<Instant>)>>,
 }
 
 impl Default for Firewall {
@@ -100,13 +100,13 @@ impl Firewall {
         &self.filters
     }
 
-    pub fn lift_age_check(&self, eco: &str, package: AllowedPackage, until: Option<Instant>) {
+    pub fn lift_age_check(&self, eco: &str, package: PackageEntry, until: Option<Instant>) {
         let mut lifted = self.age_lifted.lock().unwrap_or_else(|e| e.into_inner());
         lifted.retain(|(_, _, until)| until.is_none_or(|until| until > Instant::now()));
         lifted.push((eco.to_owned(), package, until));
     }
 
-    pub fn age_check_lifted(&self, eco: &str, matches: impl Fn(&AllowedPackage) -> bool) -> bool {
+    pub fn age_check_lifted(&self, eco: &str, matches: impl Fn(&PackageEntry) -> bool) -> bool {
         let lifted = self.age_lifted.lock().unwrap_or_else(|e| e.into_inner());
         lifted.iter().any(|(e, package, until)| {
             e == eco && until.is_none_or(|until| until > Instant::now()) && matches(package)

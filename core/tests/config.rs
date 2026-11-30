@@ -1,5 +1,6 @@
-use firewall::config::{path, AllowedPackage};
-use firewall::policies::filters::consult;
+use firewall::config::{path, PackageEntry};
+use firewall::policies::filters::{consult, Verdict};
+use firewall::policies::registries::BUILT_IN;
 use firewall::policies::{screen, Package};
 use firewall::{Firewall, FirewallConfig};
 use std::io::{Read, Write};
@@ -109,6 +110,18 @@ async fn an_allowed_version_is_still_checked_for_malware() {
 }
 
 #[tokio::test]
+async fn a_blocked_package_stays_blocked_when_allowed() {
+    let config = r#"{"allow": {"pypi": [{"name": "six"}]}, "block": {"pypi": [{"name": "Six", "reason": "typosquat"}]}}"#;
+    let firewall = Firewall::new(serde_json::from_str(config).expect("parses"));
+    let registry = BUILT_IN.iter().find(|r| r.eco == "pypi").expect("pypi");
+    let pkg = Package { name: "six".into(), version: Some("1.17.0".into()) };
+    let Some(("block", Verdict::Deny(reason))) = consult(&firewall, registry, &pkg).await else {
+        panic!("not blocked");
+    };
+    assert_eq!(reason, "is blocked: typosquat");
+}
+
+#[tokio::test]
 async fn failing_closed_blocks_what_could_not_be_checked() {
     let config = r#"{"fail_open": false, "denylist": {"base": "http://127.0.0.1:1"}}"#;
     let firewall = Firewall::new(serde_json::from_str(config).expect("parses"));
@@ -124,7 +137,11 @@ async fn lifting_the_age_check_still_checks_for_malware() {
     let (registry, _) =
         firewall.match_on("/go/golang.org/x/net/@v/list", |r| r.prefix).expect("go");
     let pkg = Package { name: "golang.org/x/net".into(), version: Some("0.20.0".into()) };
-    firewall.lift_age_check("go", AllowedPackage { name: pkg.name.clone(), version: None }, None);
+    firewall.lift_age_check(
+        "go",
+        PackageEntry { name: pkg.name.clone(), version: None, reason: None },
+        None,
+    );
     let (filter, _) = consult(&firewall, registry, &pkg).await.expect("the denylist still runs");
     assert_eq!(filter, "denylist");
 }

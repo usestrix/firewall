@@ -20,7 +20,9 @@ pub struct FirewallConfig {
     pub min_age_hours: u64,
     pub denylist: DenylistSource,
     /// Packages exempt from the age check, by ecosystem: `{"npm": [{"name": "left-pad"}]}`.
-    pub allow: HashMap<String, Vec<AllowedPackage>>,
+    pub allow: HashMap<String, Vec<PackageEntry>>,
+    /// Packages always blocked, even if allowed, by ecosystem: `{"npm": [{"name": "event-stream"}]}`.
+    pub block: HashMap<String, Vec<PackageEntry>>,
     pub telemetry: bool,
     /// Mirrors laid out like a built-in registry, by its name: `{"npm": ["https://npm.example.com/"]}`.
     pub registries: HashMap<String, Vec<String>>,
@@ -31,10 +33,12 @@ pub struct FirewallConfig {
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct AllowedPackage {
+pub struct PackageEntry {
     pub name: String,
     /// Every version when absent.
     pub version: Option<String>,
+    /// Shown when the package is blocked.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -55,6 +59,7 @@ impl Default for FirewallConfig {
             min_age_hours: 24,
             denylist: DenylistSource::default(),
             allow: HashMap::new(),
+            block: HashMap::new(),
             telemetry: true,
             registries: HashMap::new(),
             api_key: None,
@@ -81,7 +86,7 @@ impl FirewallConfig {
         Self::load_from(&paths)
     }
 
-    /// Later files win key by key, but allow lists add up.
+    /// Later files win key by key, but lists add up.
     /// A bad file is an error, so the policy is never quietly relaxed.
     pub fn load_from(paths: &[PathBuf]) -> std::io::Result<Self> {
         let mut merged = Map::new();
@@ -106,7 +111,7 @@ impl FirewallConfig {
         Ok(serde_json::from_value(Value::Object(merged)).expect("each layer parsed on its own"))
     }
 
-    /// `layer` wins key by key, but allow lists add up.
+    /// `layer` wins key by key, but lists add up.
     pub fn with_layer(&self, layer: Map<String, Value>) -> Result<Self, String> {
         let mut merged = serde_json::to_value(self).expect("a config serializes");
         merge(merged.as_object_mut().expect("a config is an object"), layer);
@@ -172,9 +177,11 @@ fn check(config: &FirewallConfig) -> Result<(), String> {
     if config.min_age_hours > time::Duration::MAX.whole_hours() as u64 {
         return Err(format!("{} hours is too long", config.min_age_hours));
     }
-    for eco in config.allow.keys() {
-        if !BUILT_IN.iter().any(|r| r.eco == eco) {
-            return Err(format!("unknown ecosystem {eco:?} in allow"));
+    for (list, entries) in [("allow", &config.allow), ("block", &config.block)] {
+        for eco in entries.keys() {
+            if !BUILT_IN.iter().any(|r| r.eco == eco) {
+                return Err(format!("unknown ecosystem {eco:?} in {list}"));
+            }
         }
     }
     for url in [&config.denylist.base, &config.denylist.revision, &config.api_url] {

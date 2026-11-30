@@ -3,8 +3,9 @@ pub mod denylist;
 pub mod osv;
 
 use super::registries::{Package, Registry};
-use crate::config::AllowedPackage;
+use crate::config::PackageEntry;
 use crate::Firewall;
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -26,13 +27,20 @@ pub trait Filter: Send + Sync {
 }
 
 /// Asks every filter. A `Deny` wins; failing that, the first filter that could not tell.
-/// An allowed package skips only the age check, so malware is never let through.
+/// A blocked package is denied outright. An allowed one skips only the age check, so malware is never let through.
 pub async fn consult(
     firewall: &Firewall,
     registry: &'static Registry,
     pkg: &Package,
 ) -> Option<(&'static str, Verdict)> {
-    let lifted = allowed(firewall, registry, pkg)
+    if let Some(entry) = listed(&firewall.config.block, registry, pkg) {
+        let reason = match &entry.reason {
+            Some(reason) => format!("is blocked: {reason}"),
+            None => "is blocked".to_owned(),
+        };
+        return Some(("block", Verdict::Deny(reason)));
+    }
+    let lifted = listed(&firewall.config.allow, registry, pkg).is_some()
         || firewall.age_check_lifted(registry.eco, |entry| matches(registry, pkg, entry));
     let mut unsure = None;
     for filter in firewall.filters() {
@@ -49,14 +57,15 @@ pub async fn consult(
     unsure
 }
 
-fn allowed(firewall: &Firewall, registry: &Registry, pkg: &Package) -> bool {
-    let Some(entries) = firewall.config.allow.get(registry.eco) else {
-        return false;
-    };
-    entries.iter().any(|entry| matches(registry, pkg, entry))
+fn listed<'a>(
+    list: &'a HashMap<String, Vec<PackageEntry>>,
+    registry: &Registry,
+    pkg: &Package,
+) -> Option<&'a PackageEntry> {
+    list.get(registry.eco)?.iter().find(|entry| matches(registry, pkg, entry))
 }
 
-fn matches(registry: &Registry, pkg: &Package, entry: &AllowedPackage) -> bool {
+fn matches(registry: &Registry, pkg: &Package, entry: &PackageEntry) -> bool {
     let name_matches = match registry.normalize {
         Some(normalize) => normalize(&entry.name) == pkg.name,
         None => entry.name == pkg.name,
