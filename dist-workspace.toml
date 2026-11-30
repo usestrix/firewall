@@ -5,6 +5,7 @@ members = ["cargo:core"]
 cargo-dist-version = "0.32.0"
 ci = "github"
 installers = ["shell", "powershell", "msi"]
+install-updater = true
 # core/wix/main.wxs is edited to install the service.
 allow-dirty = ["msi"]
 features = ["machine-wide"]

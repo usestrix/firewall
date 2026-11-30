@@ -31,6 +31,8 @@ Powershell:
 powershell -c "irm https://github.com/usestrix/firewall/releases/latest/download/strix-firewall-installer.ps1 | iex"
 ```
 
+Installed with curl or Powershell, it updates with `strix-firewall-update`.
+
 ## Platforms
 
 | | Machine-wide | Command prefix |
