@@ -33,6 +33,10 @@ async fn cargo_paths() {
         at("/cargo-dl/left-pad/1.0.1/download"),
         (Some("left-pad".into()), Some("1.0.1".into()), false)
     );
+    assert_eq!(
+        at("/cargo-dl/foo-2d/foo-2d-1.0.0-beta.1.crate"),
+        (Some("foo-2d".into()), Some("1.0.0-beta.1".into()), false)
+    );
 }
 
 #[tokio::test]
