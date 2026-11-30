@@ -1,4 +1,4 @@
-use crate::config::{self, AllowedPackage};
+use crate::config::{self, PackageEntry};
 use crate::policies::Package;
 use crate::Firewall;
 use rama::error::BoxError;
@@ -114,14 +114,14 @@ fn trust(firewall: &Firewall, config: &Path, id: u64) -> Result<bool, BoxError> 
     let block = held(id)?;
     let version = block.version.ok_or("only a version can be trusted")?;
     config::allow(config, block.eco, &block.name, &version)?;
-    let package = AllowedPackage { name: block.name, version: Some(version) };
+    let package = PackageEntry { name: block.name, version: Some(version) };
     firewall.lift_age_check(block.eco, package, None);
     Ok(release(id))
 }
 
 fn allow_once(firewall: &Firewall, id: u64) -> Result<bool, BoxError> {
     let block = held(id)?;
-    let package = AllowedPackage { name: block.name, version: block.version };
+    let package = PackageEntry { name: block.name, version: block.version };
     firewall.lift_age_check(block.eco, package, Some(Instant::now() + ONCE));
     Ok(release(id))
 }

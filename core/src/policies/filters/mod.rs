@@ -3,7 +3,7 @@ pub mod denylist;
 pub mod osv;
 
 use super::registries::{Package, Registry};
-use crate::config::AllowedPackage;
+use crate::config::PackageEntry;
 use crate::Firewall;
 use std::future::Future;
 use std::pin::Pin;
@@ -56,7 +56,7 @@ fn allowed(firewall: &Firewall, registry: &Registry, pkg: &Package) -> bool {
     entries.iter().any(|entry| matches(registry, pkg, entry))
 }
 
-fn matches(registry: &Registry, pkg: &Package, entry: &AllowedPackage) -> bool {
+fn matches(registry: &Registry, pkg: &Package, entry: &PackageEntry) -> bool {
     let name_matches = match registry.normalize {
         Some(normalize) => normalize(&entry.name) == pkg.name,
         None => entry.name == pkg.name,

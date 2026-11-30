@@ -1,4 +1,4 @@
-use firewall::config::{path, AllowedPackage};
+use firewall::config::{path, PackageEntry};
 use firewall::policies::filters::consult;
 use firewall::policies::{screen, Package};
 use firewall::{Firewall, FirewallConfig};
@@ -124,7 +124,7 @@ async fn lifting_the_age_check_still_checks_for_malware() {
     let (registry, _) =
         firewall.match_on("/go/golang.org/x/net/@v/list", |r| r.prefix).expect("go");
     let pkg = Package { name: "golang.org/x/net".into(), version: Some("0.20.0".into()) };
-    firewall.lift_age_check("go", AllowedPackage { name: pkg.name.clone(), version: None }, None);
+    firewall.lift_age_check("go", PackageEntry { name: pkg.name.clone(), version: None }, None);
     let (filter, _) = consult(&firewall, registry, &pkg).await.expect("the denylist still runs");
     assert_eq!(filter, "denylist");
 }

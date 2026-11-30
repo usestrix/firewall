@@ -20,7 +20,7 @@ pub struct FirewallConfig {
     pub min_age_hours: u64,
     pub denylist: DenylistSource,
     /// Packages exempt from the age check, by ecosystem: `{"npm": [{"name": "left-pad"}]}`.
-    pub allow: HashMap<String, Vec<AllowedPackage>>,
+    pub allow: HashMap<String, Vec<PackageEntry>>,
     pub telemetry: bool,
     /// Mirrors laid out like a built-in registry, by its name: `{"npm": ["https://npm.example.com/"]}`.
     pub registries: HashMap<String, Vec<String>>,
@@ -31,7 +31,7 @@ pub struct FirewallConfig {
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct AllowedPackage {
+pub struct PackageEntry {
     pub name: String,
     /// Every version when absent.
     pub version: Option<String>,
