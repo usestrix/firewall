@@ -18,17 +18,42 @@ enum Updates {
         return version.compare(current, options: .numeric) == .orderedDescending ? version : nil
     }
 
-    static func download(_ version: String) {
-        NSWorkspace.shared.open(URL(string: "https://github.com/usestrix/firewall/releases/download/v\(version)/Firewall.pkg")!)
+    /// Installs the update, or opens its download page if it can't be fetched.
+    static func install(_ version: String) async {
+        let pkg = URL(string: "https://github.com/usestrix/firewall/releases/download/v\(version)/Firewall.pkg")!
+        let installer = FileManager.default.temporaryDirectory.appendingPathComponent("Firewall.pkg")
+        do {
+            let (file, response) = try await URLSession.shared.download(from: pkg)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            try? FileManager.default.removeItem(at: installer)
+            try FileManager.default.moveItem(at: file, to: installer)
+            await run(installer.path)
+        } catch {
+            NSWorkspace.shared.open(pkg)
+        }
+    }
+
+    /// Runs as root behind an admin prompt, so only a notarized package from this app's own team is installed.
+    /// The package's postinstall relaunches the app.
+    @MainActor private static func run(_ package: String) {
+        var code: SecCode?
+        var staticCode: SecStaticCode?
+        var signing: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &signing) == errSecSuccess,
+              let team = (signing as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String else { return }
+        let command = "signer=$(spctl -a -vv -t install '\(package)' 2>&1) && echo \\\"$signer\\\" | grep -q '(\(team))$' && installer -pkg '\(package)' -target /"
+        NSAppleScript(source: "do shell script \"\(command)\" with administrator privileges")?.executeAndReturnError(nil)
     }
 
     @MainActor static func prompt(_ version: String) {
         let alert = NSAlert()
         alert.messageText = "Firewall \(version) is available"
-        alert.informativeText = "You have \(current). Download the installer and open it to update."
-        alert.addButton(withTitle: "Download")
+        alert.informativeText = "You have \(current). Updating asks for your password and restarts Firewall."
+        alert.addButton(withTitle: "Update")
         alert.addButton(withTitle: "Later")
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { download(version) }
+        if alert.runModal() == .alertFirstButtonReturn { Task { await install(version) } }
     }
 }
