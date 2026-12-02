@@ -11,6 +11,10 @@ struct MenuBarView: View {
             Button("Update to \(version)") {
                 Task { await Updates.install(version) }
             }
+        } else {
+            Button("Check for Updates") {
+                Task { await model.checkForUpdates() }
+            }
         }
 
         Divider()
