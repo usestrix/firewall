@@ -94,6 +94,10 @@ path = "tests/managers.rs"
 name = "blocks"
 path = "tests/blocks.rs"
 
+[[test]]
+name = "updates"
+path = "tests/updates.rs"
+
 [features]
 # Builds the machine-wide binaries: the Windows service and tray, and the macOS uninstaller.
 machine-wide = []
