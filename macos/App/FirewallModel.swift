@@ -248,14 +248,14 @@ final class FirewallModel: NSObject, ObservableObject {
         }
     }
 
-    /// Asks again every day until the user updates.
+    /// Asks once for each new version; the menu keeps offering it.
     private func watchUpdates() async {
         while true {
-            if let version = await Updates.available() {
+            if let version = await Updates.available(), version != update {
                 update = version
                 Updates.prompt(version)
             }
-            try? await Task.sleep(nanoseconds: 86_400_000_000_000)
+            try? await Task.sleep(for: Updates.checkInterval)
         }
     }
 

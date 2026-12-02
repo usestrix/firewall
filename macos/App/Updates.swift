@@ -3,6 +3,8 @@ import AppKit
 enum Updates {
     static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
+    static let checkInterval: Duration = .seconds(4 * 60 * 60)
+
     private struct Release: Decodable {
         let tag_name: String
     }
