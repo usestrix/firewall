@@ -60,8 +60,7 @@ pub fn run() -> Result<(), BoxError> {
     }
     let status = MenuItem::new("", false, None);
     let pause = MenuItem::with_id(MENU_PAUSE, "", false, None);
-    let update_text = format!("Version {}", updates::CURRENT);
-    let update_item = MenuItem::with_id(MENU_UPDATE, update_text, false, None);
+    let update_item = MenuItem::with_id(MENU_UPDATE, "Check for Updates", true, None);
     let blocked_separator = PredefinedMenuItem::separator();
     let menu = Menu::with_items(&[
         &status,
@@ -144,7 +143,7 @@ struct Tray {
     update_item: MenuItem,
     /// The newer release the menu offers.
     update: Option<String>,
-    updates: Receiver<String>,
+    updates: (Sender<String>, Receiver<String>),
 }
 
 #[derive(Clone, PartialEq, Deserialize)]
@@ -240,14 +239,13 @@ impl Tray {
 
     /// Asks once per version.
     fn collect_update(&mut self) {
-        let Ok(version) = self.updates.try_recv() else {
+        let Ok(version) = self.updates.1.try_recv() else {
             return;
         };
         if self.update.as_ref() == Some(&version) {
             return;
         }
         self.update_item.set_text(format!("Update to {version}"));
-        self.update_item.set_enabled(true);
         self.update = Some(version.clone());
         std::thread::spawn(move || prompt_update(&version));
     }
@@ -305,6 +303,9 @@ impl Tray {
             MENU_UPDATE => {
                 if let Some(version) = self.update.clone() {
                     std::thread::spawn(move || install_update(&version));
+                } else {
+                    let found = self.updates.0.clone();
+                    std::thread::spawn(move || check_for_updates(&found));
                 }
                 return;
             }
@@ -372,15 +373,26 @@ fn alert(package: &BlockedPackage) -> Option<bool> {
     }
 }
 
-fn watch_updates() -> Receiver<String> {
+fn watch_updates() -> (Sender<String>, Receiver<String>) {
     let (found, updates) = channel();
+    let watcher = found.clone();
     std::thread::spawn(move || loop {
         if let Some(version) = updates::available() {
-            let _ = found.send(version);
+            let _ = watcher.send(version);
         }
         std::thread::sleep(UPDATE_CHECK_INTERVAL);
     });
-    updates
+    (found, updates)
+}
+
+fn check_for_updates(found: &Sender<String>) {
+    if let Some(version) = updates::available() {
+        let _ = found.send(version);
+        return;
+    }
+    let text = HSTRING::from(format!("You have {}.", updates::CURRENT));
+    let title = w!("No update available");
+    unsafe { MessageBoxW(None, &text, title, MB_ICONINFORMATION | MB_SETFOREGROUND) };
 }
 
 fn prompt_update(version: &str) {
