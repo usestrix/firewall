@@ -259,6 +259,15 @@ final class FirewallModel: NSObject, ObservableObject {
         }
     }
 
+    func checkForUpdates() async {
+        if let version = await Updates.available() {
+            update = version
+            Updates.prompt(version)
+        } else {
+            Updates.reportNone()
+        }
+    }
+
     private func stage(_ step: ReferenceWritableKeyPath<FirewallModel, StepStatus>,
                        running: String,
                        work: @MainActor () async throws -> String) async -> Bool {

@@ -56,4 +56,12 @@ enum Updates {
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn { Task { await install(version) } }
     }
+
+    @MainActor static func reportNone() {
+        let alert = NSAlert()
+        alert.messageText = "No update available"
+        alert.informativeText = "You have \(current)."
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 }
