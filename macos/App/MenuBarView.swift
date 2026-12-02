@@ -9,7 +9,7 @@ struct MenuBarView: View {
 
         if let version = model.update {
             Button("Update to \(version)") {
-                Updates.download(version)
+                Task { await Updates.install(version) }
             }
         }
 
