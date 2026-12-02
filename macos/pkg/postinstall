@@ -6,5 +6,7 @@ uid=$(id -u "$user")
 agent=/Library/LaunchAgents/com.usestrix.firewall.env.plist
 launchctl bootout "gui/$uid" "$agent" 2>/dev/null
 launchctl bootstrap "gui/$uid" "$agent"
-launchctl asuser "$uid" sudo -u "$user" open -a /Applications/StrixFirewall.app --args --install
+# A running app would only be raised, leaving the old extension active.
+pkill -x StrixFirewall
+launchctl asuser "$uid" sudo -u "$user" open -n -a /Applications/StrixFirewall.app --args --install
 exit 0
