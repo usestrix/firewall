@@ -2,10 +2,12 @@
 
 use super::pipe::PIPE;
 use super::*;
+use crate::updates;
 use muda::{IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Cursor, Write};
 use std::os::windows::io::AsRawHandle;
+use std::process::Command;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use tray_icon::{Icon, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -24,14 +26,17 @@ use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 const MENU_PAUSE: &str = "pause";
 const MENU_RESTART: &str = "restart";
 const MENU_LOG: &str = "log";
+const MENU_UPDATE: &str = "update";
 const MENU_QUIT: &str = "quit";
 /// Also the service's requests, and `allow` the elevated `firewall-tray` command.
 const ALLOW: &str = "allow";
 const ALLOW_ONCE: &str = "allow-once";
 const LOGO: &[u8] = include_bytes!("tray.png");
-/// Where blocked packages are listed, below Open logs.
-const BLOCKED_AT: usize = 5;
+/// Where blocked packages are listed, below the update item.
+const BLOCKED_AT: usize = 6;
 const BLOCKED_KEPT: usize = 10;
+const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
+const MSI: &str = "strix-firewall-x86_64-pc-windows-msvc.msi";
 
 /// Runs until Quit, once per session.
 pub fn run() -> Result<(), BoxError> {
@@ -55,6 +60,8 @@ pub fn run() -> Result<(), BoxError> {
     }
     let status = MenuItem::new("", false, None);
     let pause = MenuItem::with_id(MENU_PAUSE, "", false, None);
+    let update_text = format!("Version {}", updates::CURRENT);
+    let update_item = MenuItem::with_id(MENU_UPDATE, update_text, false, None);
     let blocked_separator = PredefinedMenuItem::separator();
     let menu = Menu::with_items(&[
         &status,
@@ -62,6 +69,7 @@ pub fn run() -> Result<(), BoxError> {
         &pause,
         &MenuItem::with_id(MENU_RESTART, "Restart", true, None),
         &MenuItem::with_id(MENU_LOG, "Open logs", true, None),
+        &update_item,
         &PredefinedMenuItem::separator(),
         &MenuItem::with_id(MENU_QUIT, "Quit", true, None),
     ])?;
@@ -80,6 +88,9 @@ pub fn run() -> Result<(), BoxError> {
         blocked_separator,
         blocked: Vec::new(),
         allowed: channel(),
+        update_item,
+        update: None,
+        updates: watch_updates(),
     };
     tray.update();
     // The service holds a new package's download only while it is asked this often.
@@ -95,6 +106,7 @@ pub fn run() -> Result<(), BoxError> {
         if message.message == WM_TIMER && message.hwnd.is_invalid() {
             tray.update();
             tray.collect_blocks();
+            tray.collect_update();
         }
         while let Ok(event) = TrayIconEvent::receiver().try_recv() {
             // The menu opens on release, so this keeps it current.
@@ -129,6 +141,10 @@ struct Tray {
     blocked: Vec<BlockedPackage>,
     /// Allowed from another thread, so no longer listed.
     allowed: (Sender<BlockedPackage>, Receiver<BlockedPackage>),
+    update_item: MenuItem,
+    /// The newer release the menu offers.
+    update: Option<String>,
+    updates: Receiver<String>,
 }
 
 #[derive(Clone, PartialEq, Deserialize)]
@@ -222,6 +238,20 @@ impl Tray {
         });
     }
 
+    /// Asks once per version.
+    fn collect_update(&mut self) {
+        let Ok(version) = self.updates.try_recv() else {
+            return;
+        };
+        if self.update.as_ref() == Some(&version) {
+            return;
+        }
+        self.update_item.set_text(format!("Update to {version}"));
+        self.update_item.set_enabled(true);
+        self.update = Some(version.clone());
+        std::thread::spawn(move || prompt_update(&version));
+    }
+
     fn list_blocked(&self) {
         while self.menu.items().len() > BLOCKED_AT + 2 {
             self.menu.remove_at(BLOCKED_AT);
@@ -272,6 +302,12 @@ impl Tray {
                 std::thread::spawn(|| restart().unwrap_or_else(show_error));
                 return;
             }
+            MENU_UPDATE => {
+                if let Some(version) = self.update.clone() {
+                    std::thread::spawn(move || install_update(&version));
+                }
+                return;
+            }
             MENU_LOG => {
                 let log = HSTRING::from(data_dir().as_path());
                 let none = PCWSTR::null();
@@ -286,6 +322,7 @@ impl Tray {
 
 const ALLOW_ONCE_BUTTON: i32 = 100;
 const TRUST_BUTTON: i32 = 101;
+const UPDATE_BUTTON: i32 = 102;
 /// `firewall.rc`'s icon, embedded by `build.rs`.
 const STRIX_ICON: PCWSTR = PCWSTR(1 as _);
 
@@ -332,6 +369,58 @@ fn alert(package: &BlockedPackage) -> Option<bool> {
         ALLOW_ONCE_BUTTON => Some(false),
         TRUST_BUTTON => Some(true),
         _ => None,
+    }
+}
+
+fn watch_updates() -> Receiver<String> {
+    let (found, updates) = channel();
+    std::thread::spawn(move || loop {
+        if let Some(version) = updates::available() {
+            let _ = found.send(version);
+        }
+        std::thread::sleep(UPDATE_CHECK_INTERVAL);
+    });
+    updates
+}
+
+fn prompt_update(version: &str) {
+    let title = HSTRING::from(format!("Firewall {version} is available"));
+    let text = format!("You have {}. Updating opens the installer.", updates::CURRENT);
+    let text = HSTRING::from(text);
+    let buttons = [
+        TASKDIALOG_BUTTON { nButtonID: UPDATE_BUTTON, pszButtonText: w!("Update") },
+        TASKDIALOG_BUTTON { nButtonID: IDCANCEL.0, pszButtonText: w!("Later") },
+    ];
+    let dialog = TASKDIALOGCONFIG {
+        cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
+        hInstance: unsafe { GetModuleHandleW(None) }.unwrap_or_default().into(),
+        pszWindowTitle: w!("Strix Firewall"),
+        Anonymous1: TASKDIALOGCONFIG_0 { pszMainIcon: STRIX_ICON },
+        pszMainInstruction: PCWSTR(title.as_ptr()),
+        pszContent: PCWSTR(text.as_ptr()),
+        cButtons: buttons.len() as u32,
+        pButtons: buttons.as_ptr(),
+        pfCallback: Some(on_dialog),
+        ..Default::default()
+    };
+    let mut chosen = 0;
+    let shown = unsafe { TaskDialogIndirect(&dialog, Some(&raw mut chosen), None, None) };
+    if shown.is_ok() && chosen == UPDATE_BUTTON {
+        install_update(version);
+    }
+}
+
+/// Runs the release's installer, or opens its download in the browser if it can't be fetched.
+fn install_update(version: &str) {
+    let url = updates::asset_url(version, MSI);
+    let msi = std::env::temp_dir().join(MSI);
+    let mut started = false;
+    if updates::download(&url, &msi).is_ok() {
+        started = Command::new("msiexec").arg("/i").arg(&msi).spawn().is_ok();
+    }
+    if !started {
+        let none = PCWSTR::null();
+        unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), none, none, SW_SHOWNORMAL) };
     }
 }
 
