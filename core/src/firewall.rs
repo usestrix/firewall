@@ -16,6 +16,8 @@ pub struct Firewall {
     filters: Vec<Box<dyn Filter>>,
     /// Each lift expires at its time, or lasts until the firewall stops. Never saved.
     age_lifted: Mutex<Vec<(String, PackageEntry, Option<Instant>)>>,
+    /// Until when no package is checked for age. Never saved.
+    age_lifted_for_all: Mutex<Option<Instant>>,
 }
 
 impl Default for Firewall {
@@ -40,7 +42,14 @@ impl Firewall {
         if config.min_age_hours > 0 {
             filters.push(Box::new(Age::new(config.min_age_hours)));
         }
-        Firewall { config, registries, patterns, filters, age_lifted: Mutex::default() }
+        Firewall {
+            config,
+            registries,
+            patterns,
+            filters,
+            age_lifted: Mutex::default(),
+            age_lifted_for_all: Mutex::default(),
+        }
     }
 
     pub fn match_on<'a>(
@@ -107,7 +116,15 @@ impl Firewall {
         lifted.push((eco.to_owned(), package, until));
     }
 
+    pub fn lift_age_checks(&self, until: Instant) {
+        *self.age_lifted_for_all.lock().unwrap_or_else(|e| e.into_inner()) = Some(until);
+    }
+
     pub fn age_check_lifted(&self, eco: &str, matches: impl Fn(&PackageEntry) -> bool) -> bool {
+        let for_all = *self.age_lifted_for_all.lock().unwrap_or_else(|e| e.into_inner());
+        if for_all.is_some_and(|until| until > Instant::now()) {
+            return true;
+        }
         let lifted = self.age_lifted.lock().unwrap_or_else(|e| e.into_inner());
         lifted.iter().any(|(e, package, until)| {
             e == eco && until.is_none_or(|until| until > Instant::now()) && matches(package)

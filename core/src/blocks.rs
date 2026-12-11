@@ -47,11 +47,15 @@ pub async fn block(eco: &'static str, pkg: &Package, filter: &'static str, reaso
     matches!(allowed, Ok(Ok(_)))
 }
 
-/// The app's requests: `blocks`, `allow <id>` or `allow-once <id>`.
+/// The app's requests: `blocks`, `allow <id>`, `allow-once <id>` or `allow-new`.
 /// An allow replies `late` if the download had stopped waiting.
 pub fn answer(firewall: &Firewall, config: &Path, request: &str) -> String {
     if request == "blocks" {
         return serde_json::to_string(&take()).expect("blocks serialize");
+    }
+    if request == "allow-new" {
+        allow_new(firewall);
+        return "ok".to_owned();
     }
     let result = match request.split_once(' ').map(|(verb, id)| (verb, id.parse())) {
         Some(("allow", Ok(id))) => trust(firewall, config, id),
@@ -124,6 +128,14 @@ fn allow_once(firewall: &Firewall, id: u64) -> Result<bool, BoxError> {
     let package = PackageEntry { name: block.name, version: block.version, reason: None };
     firewall.lift_age_check(block.eco, package, Some(Instant::now() + ONCE));
     Ok(release(id))
+}
+
+/// Every new package, and the downloads already waiting.
+fn allow_new(firewall: &Firewall) {
+    firewall.lift_age_checks(Instant::now() + ONCE);
+    for (_, wake) in &lock().held {
+        wake.send_replace(true);
+    }
 }
 
 fn held(id: u64) -> Result<BlockedPackage, BoxError> {
