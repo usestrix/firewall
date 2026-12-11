@@ -33,6 +33,11 @@ struct MenuBarView: View {
         }
         .disabled(model.busy)
 
+        Button("Allow new packages for a minute") {
+            Task { await model.allowNewPackages() }
+        }
+        .disabled(!model.screening)
+
         if !model.blocked.isEmpty {
             Divider()
             ForEach(model.blocked) { package in

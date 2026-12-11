@@ -28,9 +28,10 @@ const MENU_QUIT: &str = "quit";
 /// Also the service's requests, and `allow` the elevated `firewall-tray` command.
 const ALLOW: &str = "allow";
 const ALLOW_ONCE: &str = "allow-once";
+const ALLOW_NEW: &str = "allow-new";
 const LOGO: &[u8] = include_bytes!("tray.png");
 /// Where blocked packages are listed, below Open logs.
-const BLOCKED_AT: usize = 5;
+const BLOCKED_AT: usize = 6;
 const BLOCKED_KEPT: usize = 10;
 
 /// Runs until Quit, once per session.
@@ -61,6 +62,7 @@ pub fn run() -> Result<(), BoxError> {
         &PredefinedMenuItem::separator(),
         &pause,
         &MenuItem::with_id(MENU_RESTART, "Restart", true, None),
+        &MenuItem::with_id(ALLOW_NEW, "Allow new packages for a minute", true, None),
         &MenuItem::with_id(MENU_LOG, "Open logs", true, None),
         &PredefinedMenuItem::separator(),
         &MenuItem::with_id(MENU_QUIT, "Quit", true, None),
@@ -267,6 +269,7 @@ impl Tray {
                 || Ok(open_service()?.resume().map(drop)?)
             }
             MENU_PAUSE => || Ok(open_service()?.start::<&str>(&[])?),
+            ALLOW_NEW => || ask_service(ALLOW_NEW).and_then(|reply| answered("", &reply)),
             MENU_RESTART => {
                 // Off the UI thread, since stopping takes a while.
                 std::thread::spawn(|| restart().unwrap_or_else(show_error));
