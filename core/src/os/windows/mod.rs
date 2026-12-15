@@ -50,6 +50,17 @@ fn private_config_file() -> PathBuf {
     data_dir().join("service.json")
 }
 
+/// Run by the MSI when it is given `STRIX_API_KEY`.
+pub fn set_api_key(key: &str) -> std::io::Result<()> {
+    ca::secure_data_dir()?;
+    let file = private_config_file();
+    if !file.exists() {
+        std::fs::write(&file, "{}")?;
+    }
+    ca::hide_from_users(&file)?;
+    crate::config::set_api_key(&file, key)
+}
+
 /// In the folder Windows reads it from, normally %SystemRoot%\System32\drivers\etc.
 fn hosts_file() -> PathBuf {
     let key = r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters";
