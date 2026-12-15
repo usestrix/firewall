@@ -100,6 +100,14 @@ pub(super) fn secure_data_dir() -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// Leaves `file` to SYSTEM and admins.
+pub(super) fn hide_from_users(file: &Path) -> io::Result<()> {
+    let acl = security_descriptor("D:P(A;;FA;;;SY)(A;;FA;;;BA)")?;
+    let info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+    unsafe { SetFileSecurityW(&HSTRING::from(file), info, PSECURITY_DESCRIPTOR(acl.0)).ok()? };
+    Ok(())
+}
+
 /// By SYSTEM or the Administrators group, as what an elevated process creates is.
 fn owned_by_admins(path: &Path) -> windows::core::Result<bool> {
     let (mut owner, mut descriptor) = (PSID::default(), PSECURITY_DESCRIPTOR::default());
