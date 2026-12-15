@@ -10,6 +10,7 @@ install-updater = true
 allow-dirty = ["msi"]
 features = ["machine-wide"]
 source-tarball = false
+pr-run-mode = "upload"
 publish-jobs = ["./publish-crates"]
 post-announce-jobs = ["./release-notes"]
 global-artifacts-jobs = ["./build-macos-pkg"]
