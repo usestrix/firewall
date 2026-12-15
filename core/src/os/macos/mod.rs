@@ -23,6 +23,8 @@ use rama::rt::Executor;
 use rama::telemetry::tracing::apple::oslog::{OsLogLayer, Privacy};
 use rama::{Layer, Service};
 use std::convert::Infallible;
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tracing_subscriber::layer::SubscriberExt;
@@ -34,6 +36,8 @@ const KEYCHAIN_ACCOUNT: &str = "ca";
 /// Must match `macos/LaunchAgents/com.usestrix.firewall.env.plist`, which points npm at it.
 const CA_FILE: &str = "/Library/Application Support/Firewall/ca.pem";
 const CONFIG_FILE: &str = "/Library/Application Support/Firewall/config.json";
+/// Only root reads it, where everyone reads the rest of the folder, so it holds the API key.
+const PRIVATE_CONFIG_FILE: &str = "/Library/Application Support/Firewall/service.json";
 
 #[derive(Clone)]
 struct Handler {
@@ -107,7 +111,9 @@ pub fn system_config() -> Option<PathBuf> {
 fn handler(exec: Executor) -> Result<Handler, BoxError> {
     telemetry::set_mode("extension");
     telemetry::heartbeat();
-    let config = FirewallConfig::load_from(&[CONFIG_FILE.into()])
+    // An admin may have created it readable; it is fine for it to be missing.
+    let _ = std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600));
+    let config = FirewallConfig::load_from(&[CONFIG_FILE.into(), PRIVATE_CONFIG_FILE.into()])
         .inspect_err(|_| telemetry::error("config"))?;
     let firewall = Arc::new(Firewall::new(config));
     let hosts = firewall.hosts();
