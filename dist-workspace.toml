@@ -7,7 +7,7 @@ ci = "github"
 installers = ["shell", "powershell", "msi"]
 install-updater = true
 # core/wix/main.wxs is edited to install the service.
-allow-dirty = ["msi"]
+allow-dirty = ["msi", "ci"]
 features = ["machine-wide"]
 source-tarball = false
 pr-run-mode = "upload"
