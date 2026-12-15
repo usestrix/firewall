@@ -111,7 +111,8 @@ pub fn system_config() -> Option<PathBuf> {
 fn handler(exec: Executor) -> Result<Handler, BoxError> {
     telemetry::set_mode("extension");
     telemetry::heartbeat();
-    // An admin may have created it readable; it is fine for it to be missing.
+    // An admin may have created it readable, or moved in a user's; it is fine for it to be missing.
+    let _ = std::os::unix::fs::chown(PRIVATE_CONFIG_FILE, Some(0), Some(0));
     let _ = std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600));
     let config = FirewallConfig::load_from(&[CONFIG_FILE.into(), PRIVATE_CONFIG_FILE.into()])
         .inspect_err(|_| telemetry::error("config"))?;
