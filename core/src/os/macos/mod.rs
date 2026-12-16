@@ -66,7 +66,10 @@ impl TransparentProxyHandler for Handler {
         let message = String::from_utf8_lossy(&message).into_owned();
         Some(Bytes::from(match message.as_str() {
             "ca" => self.ca.pem.clone(),
-            "sign-in" => sign_in(self.firewall.config.api_url.clone()).await,
+            // This callback's thread has too small a stack for an HTTP request.
+            "sign-in" => tokio::spawn(sign_in(self.firewall.config.api_url.clone()))
+                .await
+                .unwrap_or_else(|error| format!("error: {error}")),
             "signed-in" => SIGNED_IN.lock().unwrap().clone(),
             other => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
         }))
