@@ -18,7 +18,7 @@ pub fn uninstall() -> Result<(), BoxError> {
     };
     for path in entries.into_iter().map(|entry| entry.path()) {
         // The admin's config stays for a reinstall, as on macOS.
-        if path != config_file() {
+        if path != config_file() && path != private_config_file() {
             remove_path(&path)?;
         }
     }

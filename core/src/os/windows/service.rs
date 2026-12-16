@@ -1,7 +1,8 @@
-use super::ca::{load_or_create_ca, secure_data_dir};
+use super::ca::{hide_from_users, load_or_create_ca, secure_data_dir};
 use super::tpm::CaKey;
 use super::{
-    config_file, loopback_addresses, pipe, write_hosts_entries, CRL_ADDRESS, SERVICE_NAME,
+    config_file, loopback_addresses, pipe, private_config_file, write_hosts_entries, CRL_ADDRESS,
+    SERVICE_NAME,
 };
 use crate::config::FirewallConfig;
 use crate::http::{reply, text};
@@ -128,8 +129,13 @@ async fn start_screening(status: &ServiceStatusHandle) -> Result<Vec<&'static st
     options.use_hosts_file = ResolveHosts::Never;
     let resolver = HickoryDnsResolver::try_new_system_with_options(options)?;
     let _ = try_init_global_dns_resolver(resolver.clone());
-    let config =
-        FirewallConfig::load_from(&[config_file()]).inspect_err(|_| telemetry::error("config"))?;
+    let private = private_config_file();
+    // An admin may have created it by hand, readable like the rest of the folder.
+    if private.exists() {
+        hide_from_users(&private)?;
+    }
+    let config = FirewallConfig::load_from(&[config_file(), private])
+        .inspect_err(|_| telemetry::error("config"))?;
     let firewall = Arc::new(Firewall::new(config));
     let hosts = firewall.hosts();
     let key = CaKey::load_or_create().inspect_err(|_| telemetry::error("tpm"))?;
