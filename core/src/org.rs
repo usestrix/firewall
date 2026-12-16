@@ -92,8 +92,7 @@ pub async fn sign_in(api_url: &str) -> Result<SignIn, String> {
 
 /// Waits for the approval; the key can only read firewall settings and report blocks.
 pub async fn signed_in_key(api_url: &str, sign_in: SignIn) -> Result<String, String> {
-    let body =
-        json!({ "device_code": sign_in.device_code, "scope_profile": "firewall" }).to_string();
+    let body = json!({ "device_code": sign_in.device_code, "client": "firewall" }).to_string();
     let deadline = Instant::now() + Duration::from_secs(sign_in.expires_in);
     while Instant::now() < deadline {
         tokio::time::sleep(Duration::from_secs(sign_in.interval)).await;
