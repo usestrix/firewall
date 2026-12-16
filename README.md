@@ -67,7 +67,8 @@ Mirrors of these, such as Artifactory or Nexus, can be added in via a config fil
 Settings are in a `config.json`:
 
 - Machine-wide: `/Library/Application Support/Firewall/` on macOS, `%ProgramData%\Strix Firewall\`
-  on Windows. Only an admin can edit it; restart from the menu bar or tray to apply.
+  on Windows. Only an admin can edit it; restart from the menu bar or tray to apply. Anyone on the
+  machine can read it, so on macOS put `api_key` in a `service.json` beside it, which only root can read.
 - Command prefix: `~/.config/firewall/` on Linux, `~/Library/Application Support/com.usestrix.firewall/`
   on macOS, `%APPDATA%\usestrix\firewall\config\` on Windows.
 
