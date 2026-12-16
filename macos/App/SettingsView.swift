@@ -14,7 +14,7 @@ struct ShownSettings: Codable {
     /// The config keys the organization set.
     var managed: [String]
     var signed_in: Bool
-    /// Absent for a key that was not saved by signing in.
+    /// Absent for a pasted key on a Strix app too old to say.
     var organization: String?
 }
 
@@ -34,7 +34,7 @@ struct SettingsView: View {
         if let settings = Binding($settings) {
             Form {
                 if !managed.isEmpty {
-                    Label("Your organization has set some options.", systemImage: "building.2")
+                    Label("Your organization has preset some options.", systemImage: "building.2")
                         .foregroundStyle(.secondary)
                 }
                 Section("New versions") {

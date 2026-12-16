@@ -35,15 +35,25 @@ pub fn with_settings(config: FirewallConfig) -> FirewallConfig {
     let fetched = std::thread::scope(|scope| {
         let fetch = || {
             let runtime = Runtime::try_new().map_err(|e| e.to_string())?;
-            runtime.block_on(get::<Map<String, Value>>(&config.api_url, key, "firewall/settings"))
+            runtime.block_on(async {
+                let settings: Map<String, Value> =
+                    get(&config.api_url, key, "firewall/settings").await?;
+                // A Strix app from before this page keeps the name saved at sign-in.
+                let organization: Option<Value> =
+                    get(&config.api_url, key, "firewall/organization").await.ok();
+                Ok::<_, String>((settings, organization))
+            })
         };
         scope.spawn(fetch).join().unwrap_or_else(|_| Err("the fetch panicked".into()))
     });
-    let merged = fetched.and_then(|mut settings| {
+    let merged = fetched.and_then(|(mut settings, organization)| {
         settings.retain(|_, value| !value.is_null());
         let managed = settings.keys().cloned().collect();
-        let merged = config.with_layer(settings)?;
+        let mut merged = config.with_layer(settings)?;
         *MANAGED.lock().unwrap() = managed;
+        if let Some(name) = organization.as_ref().and_then(|o| o["name"].as_str()) {
+            merged.organization = Some(name.to_owned());
+        }
         Ok(merged)
     });
     match merged {

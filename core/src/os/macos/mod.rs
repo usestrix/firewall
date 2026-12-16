@@ -171,7 +171,7 @@ fn settings(running: &FirewallConfig) -> std::io::Result<String> {
         "settings": settings,
         "managed": managed,
         "signed_in": config.api_key.is_some(),
-        "organization": config.organization,
+        "organization": running.organization.clone().or(config.organization),
     })
     .to_string())
 }
