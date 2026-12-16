@@ -32,27 +32,27 @@ struct SettingsView: View {
                     Label("Your organization sets the grayed-out settings.", systemImage: "building.2")
                         .foregroundStyle(.secondary)
                 }
-                Section("Packages") {
-                    LabeledContent("Hold new versions back") {
+                Section("New versions") {
+                    LabeledContent("Block versions newer than") {
                         number(settings.min_age_hours, unit: "hours")
                     }
                     .disabled(managed.contains("min_age_hours"))
-                    LabeledContent("After allowing one, allow the rest for") {
+                    LabeledContent("After you allow one, allow others for") {
                         number(settings.allow_window_minutes, unit: "minutes")
                     }
                     .disabled(managed.contains("allow_window_minutes"))
-                    Toggle("Allow packages that can't be checked", isOn: settings.fail_open)
+                    Toggle("Allow installs when a check fails", isOn: settings.fail_open)
                         .disabled(managed.contains("fail_open"))
                 }
-                Section("Strix") {
-                    Picker("Server", selection: $selfHosted) {
-                        Text("Strix Cloud").tag(false)
+                Section("Reporting") {
+                    Picker("Report to", selection: $selfHosted) {
+                        Text("Strix").tag(false)
                         Text("Custom").tag(true)
                     }
                     if selfHosted {
                         TextField("URL", text: settings.api_url, prompt: Text(Self.cloud))
                     }
-                    Toggle("Send anonymized usage", isOn: settings.telemetry)
+                    Toggle("Share anonymous usage data", isOn: settings.telemetry)
                         .disabled(managed.contains("telemetry"))
                 }
             }
