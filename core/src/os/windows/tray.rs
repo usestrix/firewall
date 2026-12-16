@@ -31,9 +31,10 @@ const MENU_QUIT: &str = "quit";
 /// Also the service's requests, and `allow` the elevated `firewall-tray` command.
 const ALLOW: &str = "allow";
 const ALLOW_ONCE: &str = "allow-once";
+const ALLOW_WINDOW: &str = "allow-window";
 const LOGO: &[u8] = include_bytes!("tray.png");
 /// Where blocked packages are listed, below the update item.
-const BLOCKED_AT: usize = 6;
+const BLOCKED_AT: usize = 7;
 const BLOCKED_KEPT: usize = 10;
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
 const MSI: &str = "strix-firewall-x86_64-pc-windows-msvc.msi";
@@ -67,6 +68,7 @@ pub fn run() -> Result<(), BoxError> {
         &PredefinedMenuItem::separator(),
         &pause,
         &MenuItem::with_id(MENU_RESTART, "Restart", true, None),
+        &MenuItem::with_id(ALLOW_WINDOW, "Allow new packages for a minute", true, None),
         &MenuItem::with_id(MENU_LOG, "Open logs", true, None),
         &update_item,
         &PredefinedMenuItem::separator(),
@@ -295,6 +297,7 @@ impl Tray {
                 || Ok(open_service()?.resume().map(drop)?)
             }
             MENU_PAUSE => || Ok(open_service()?.start::<&str>(&[])?),
+            ALLOW_WINDOW => || ask_service(ALLOW_WINDOW).and_then(|reply| answered("", &reply)),
             MENU_RESTART => {
                 // Off the UI thread, since stopping takes a while.
                 std::thread::spawn(|| restart().unwrap_or_else(show_error));
