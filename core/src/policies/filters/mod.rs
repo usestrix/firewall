@@ -42,7 +42,7 @@ pub async fn consult(
         return Some(("block", Verdict::Deny(reason)));
     }
     let lifted = listed(&firewall.config.allow, registry, pkg).is_some()
-        || firewall.age_checks_lifted(pid)
+        || firewall.in_allow_window(pid)
         || firewall.age_check_lifted(registry.eco, |entry| matches(registry, pkg, entry));
     let mut unsure = None;
     for filter in firewall.filters() {

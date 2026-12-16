@@ -16,8 +16,8 @@ pub struct Firewall {
     filters: Vec<Box<dyn Filter>>,
     /// Each lift expires at its time, or lasts until the firewall stops. Never saved.
     age_lifted: Mutex<Vec<(String, PackageEntry, Option<Instant>)>>,
-    /// Until when no package from a process is checked for age, or from any without a pid. Never saved.
-    age_lifted_for: Mutex<Vec<(Option<i32>, Instant)>>,
+    /// Until when a process's packages skip the age check, or everyone's without a pid. Never saved.
+    allow_windows: Mutex<Vec<(Option<i32>, Instant)>>,
 }
 
 impl Default for Firewall {
@@ -48,7 +48,7 @@ impl Firewall {
             patterns,
             filters,
             age_lifted: Mutex::default(),
-            age_lifted_for: Mutex::default(),
+            allow_windows: Mutex::default(),
         }
     }
 
@@ -116,17 +116,17 @@ impl Firewall {
         lifted.push((eco.to_owned(), package, until));
     }
 
-    pub fn lift_age_checks(&self, pid: Option<i32>, until: Instant) {
-        let mut lifted = self.age_lifted_for.lock().unwrap_or_else(|e| e.into_inner());
-        lifted.retain(|(_, until)| *until > Instant::now());
-        lifted.push((pid, until));
+    pub fn open_allow_window(&self, pid: Option<i32>, until: Instant) {
+        let mut windows = self.allow_windows.lock().unwrap_or_else(|e| e.into_inner());
+        windows.retain(|(_, until)| *until > Instant::now());
+        windows.push((pid, until));
     }
 
-    pub fn age_checks_lifted(&self, pid: Option<i32>) -> bool {
-        let lifted = self.age_lifted_for.lock().unwrap_or_else(|e| e.into_inner());
-        lifted
-            .iter()
-            .any(|(lifted, until)| *until > Instant::now() && (lifted.is_none() || *lifted == pid))
+    pub fn in_allow_window(&self, pid: Option<i32>) -> bool {
+        let windows = self.allow_windows.lock().unwrap_or_else(|e| e.into_inner());
+        windows.iter().any(|(open_for, until)| {
+            *until > Instant::now() && (open_for.is_none() || *open_for == pid)
+        })
     }
 
     pub fn age_check_lifted(&self, eco: &str, matches: impl Fn(&PackageEntry) -> bool) -> bool {

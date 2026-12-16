@@ -235,7 +235,7 @@ final class FirewallModel: NSObject, ObservableObject {
 
     func allowNewPackages() async {
         do {
-            let reply = try await providerMessage("allow-new")
+            let reply = try await providerMessage("allow-window")
             guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
             log("Allowed new packages for a minute")
         } catch {

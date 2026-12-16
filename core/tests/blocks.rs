@@ -28,10 +28,10 @@ async fn allowing_once_releases_the_held_download() {
         "and the rest of the install"
     );
     assert_eq!(answer(&firewall, config, &format!("released {id}")), "true");
-    assert!(firewall.age_checks_lifted(Some(7)), "and that process's other new packages");
-    assert!(!firewall.age_checks_lifted(Some(8)), "but no other process's");
-    assert_eq!(answer(&firewall, config, "allow-new"), "ok");
-    assert!(firewall.age_checks_lifted(Some(8)), "every new package for a minute");
+    assert!(firewall.in_allow_window(Some(7)), "and that process's other new packages");
+    assert!(!firewall.in_allow_window(Some(8)), "but no other process's");
+    assert_eq!(answer(&firewall, config, "allow-window"), "ok");
+    assert!(firewall.in_allow_window(Some(8)), "every new package for a minute");
     let evil = Package { name: "evil".into(), version: None };
     assert!(!block("npm", &evil, "denylist", "is malware", Some(7)).await);
 }

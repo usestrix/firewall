@@ -55,14 +55,14 @@ pub async fn block(
     matches!(allowed, Ok(Ok(_)))
 }
 
-/// The app's requests: `blocks`, `allow <id>`, `allow-once <id>`, `released <id>` or `allow-new`.
+/// The app's requests: `blocks`, `allow <id>`, `allow-once <id>`, `released <id>` or `allow-window`.
 /// An allow replies `late` if the download had stopped waiting.
 pub fn answer(firewall: &Firewall, config: &Path, request: &str) -> String {
     if request == "blocks" {
         return serde_json::to_string(&take()).expect("blocks serialize");
     }
-    if request == "allow-new" {
-        allow_new(firewall);
+    if request == "allow-window" {
+        open_allow_window(firewall, None, ONCE);
         return "ok".to_owned();
     }
     let result = match request.split_once(' ').map(|(verb, id)| (verb, id.parse())) {
@@ -131,7 +131,7 @@ fn trust(firewall: &Firewall, config: &Path, id: u64) -> Result<bool, BoxError> 
     config::allow(config, block.eco, &block.name, &version)?;
     let package = PackageEntry { name: block.name, version: Some(version), reason: None };
     firewall.lift_age_check(block.eco, package, None);
-    allow_rest(firewall, block.pid);
+    open_configured_window(firewall, block.pid);
     Ok(release(id))
 }
 
@@ -139,26 +139,22 @@ fn allow_once(firewall: &Firewall, id: u64) -> Result<bool, BoxError> {
     let block = held(id)?;
     let package = PackageEntry { name: block.name, version: block.version, reason: None };
     firewall.lift_age_check(block.eco, package, Some(Instant::now() + ONCE));
-    allow_rest(firewall, block.pid);
+    open_configured_window(firewall, block.pid);
     Ok(release(id))
 }
 
 /// So one install is not answered package by package: the asking process's other new packages,
 /// or everyone's where the OS does not tell which process asked.
-fn allow_rest(firewall: &Firewall, pid: Option<i32>) {
-    let minutes = firewall.config.allow_new_minutes;
+fn open_configured_window(firewall: &Firewall, pid: Option<i32>) {
+    let minutes = firewall.config.allow_window_minutes;
     if minutes > 0 {
-        lift_age_checks(firewall, pid, Duration::from_secs(60 * minutes));
+        open_allow_window(firewall, pid, Duration::from_secs(60 * minutes));
     }
 }
 
-/// Every new package, and the downloads already waiting.
-fn allow_new(firewall: &Firewall) {
-    lift_age_checks(firewall, None, ONCE);
-}
-
-fn lift_age_checks(firewall: &Firewall, pid: Option<i32>, lasting: Duration) {
-    firewall.lift_age_checks(pid, Instant::now() + lasting);
+/// Lets through that process's new packages, or everyone's without a pid, and those already waiting.
+fn open_allow_window(firewall: &Firewall, pid: Option<i32>, lasting: Duration) {
+    firewall.open_allow_window(pid, Instant::now() + lasting);
     for (held, wake) in &lock().held {
         if pid.is_none() || held.pid == pid {
             wake.send_replace(true);
