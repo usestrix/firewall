@@ -71,9 +71,9 @@ impl TransparentProxyHandler for Handler {
                 .await
                 .unwrap_or_else(|error| format!("error: {error}")),
             "signed-in" => SIGNED_IN.lock().unwrap().clone(),
-            "api-url" => self.firewall.config.api_url.clone(),
-            url if url.starts_with("api-url ") => {
-                save_privately(config::set_api_url(PRIVATE_CONFIG_FILE.as_ref(), &url[8..]))
+            "settings" => reply(load_config().map(|config| config.settings())),
+            new if new.starts_with("settings ") => {
+                reply(save_settings(&self.firewall.config.api_url, &new[9..]))
             }
             other => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
         }))
@@ -126,8 +126,7 @@ fn handler(exec: Executor) -> Result<Handler, BoxError> {
     // An admin may have created it readable, or moved in a user's; it is fine for it to be missing.
     let _ = std::os::unix::fs::chown(PRIVATE_CONFIG_FILE, Some(0), Some(0));
     let _ = std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600));
-    let config = FirewallConfig::load_from(&[CONFIG_FILE.into(), PRIVATE_CONFIG_FILE.into()])
-        .inspect_err(|_| telemetry::error("config"))?;
+    let config = load_config().inspect_err(|_| telemetry::error("config"))?;
     let firewall = Arc::new(Firewall::new(config));
     let hosts = firewall.hosts();
     let key = enclave::EnclaveKey::load_or_create().inspect_err(|_| telemetry::error("enclave"))?;
@@ -148,7 +147,7 @@ async fn sign_in(api_url: String) -> String {
     *SIGNED_IN.lock().unwrap() = "pending".to_owned();
     tokio::spawn(async move {
         let outcome = match org::signed_in_key(&api_url, sign_in).await {
-            Ok(key) => save_privately(config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), &key)),
+            Ok(key) => reply(save_api_key(&key).map(|()| "ok".to_owned())),
             Err(error) => format!("error: {error}"),
         };
         *SIGNED_IN.lock().unwrap() = outcome;
@@ -156,15 +155,29 @@ async fn sign_in(api_url: String) -> String {
     page
 }
 
-/// Applies at the next restart.
-fn save_privately(written: std::io::Result<()>) -> String {
-    let saved = written.and_then(|()| {
-        std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
-    });
-    match saved {
-        Ok(()) => "ok".to_owned(),
-        Err(error) => format!("error: {error}"),
+/// Applies at the next restart. A new server needs a new sign-in, so the old key goes.
+fn save_settings(api_url: &str, settings: &str) -> std::io::Result<String> {
+    config::set_settings(CONFIG_FILE.as_ref(), settings)?;
+    if load_config()?.api_url == api_url {
+        return Ok("ok".to_owned());
     }
+    config::clear_api_key(PRIVATE_CONFIG_FILE.as_ref())?;
+    std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))?;
+    Ok("sign-in".to_owned())
+}
+
+/// Applies at the next restart.
+fn save_api_key(key: &str) -> std::io::Result<()> {
+    config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key)?;
+    std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
+}
+
+fn load_config() -> std::io::Result<FirewallConfig> {
+    FirewallConfig::load_from(&[CONFIG_FILE.into(), PRIVATE_CONFIG_FILE.into()])
+}
+
+fn reply(outcome: std::io::Result<String>) -> String {
+    outcome.unwrap_or_else(|error| format!("error: {error}"))
 }
 
 /// stderr is invisible in a system extension, so events go to the unified log:

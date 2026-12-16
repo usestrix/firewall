@@ -70,6 +70,7 @@ Settings are in a `config.json`:
   on Windows. Only an admin can edit it; restart from the menu bar or tray to apply. Anyone on the
   machine can read it, so put `api_key` in a `service.json` beside it, which only admins can read.
   On macOS, **Sign in with Strix** in the menu bar signs you in through the browser and saves a key there.
+  **Settings…** there edits the hold, the allow window, `fail_open`, `telemetry` and `api_url`.
 - Command prefix: `~/.config/firewall/` on Linux, `~/Library/Application Support/com.usestrix.firewall/`
   on macOS, `%APPDATA%\usestrix\firewall\config\` on Windows.
 
@@ -96,7 +97,7 @@ Settings are in a `config.json`:
 | `telemetry` | `true` | Log anonymized usage events to Strix. |
 | `port` | `8080` | Local port for command-prefix mode. |
 | `api_key` | none | A Strix API key with `firewall:read` and `firewall:report`. Applies your organization's settings from the Strix app, which win over this file's, and its allow list adds to this one. |
-| `api_url` | `https://app.strix.ai/api/v1` | Where the Strix app is, for a self-hosted one. On macOS, **Strix Server…** in the menu bar sets it in `service.json`. |
+| `api_url` | `https://app.strix.ai/api/v1` | Where the Strix app is. |
 
 ## License
 

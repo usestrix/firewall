@@ -249,27 +249,24 @@ final class FirewallModel: NSObject, ObservableObject {
         await startSignIn()
     }
 
-    /// For a self-hosted Strix. The saved key belongs to the old server, so this signs in again.
-    func changeServer() async {
+    func settings() async -> FirewallSettings? {
+        guard let reply = try? await providerMessage("settings") else { return nil }
+        return try? JSONDecoder().decode(FirewallSettings.self, from: Data(reply.utf8))
+    }
+
+    /// The settings apply to every user of the Mac, so saving them takes an admin.
+    func save(_ settings: FirewallSettings) async {
         guard AdminAuthorization.confirm() else { return }
         do {
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-            field.stringValue = try await providerMessage("api-url")
-            let alert = NSAlert()
-            alert.messageText = "Strix Server"
-            alert.informativeText = "Where your Strix app's API is. You will sign in again."
-            alert.accessoryView = field
-            alert.addButton(withTitle: "Save")
-            alert.addButton(withTitle: "Cancel")
-            NSApp.activate(ignoringOtherApps: true)
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-            let reply = try await providerMessage("api-url \(field.stringValue)")
-            guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
-            log("Strix server set to \(field.stringValue)")
+            let json = String(decoding: try JSONEncoder().encode(settings), as: UTF8.self)
+            let reply = try await providerMessage("settings \(json)")
+            // A new server needs a new sign-in.
+            guard reply == "ok" || reply == "sign-in" else { throw FirewallError.extensionRefused(reply) }
+            log("Saved the settings")
             await restart()
-            await startSignIn()
+            if reply == "sign-in" { await startSignIn() }
         } catch {
-            log("Could not change the Strix server: \(error.localizedDescription)")
+            log("Could not save the settings: \(error.localizedDescription)")
         }
     }
 
