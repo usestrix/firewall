@@ -103,7 +103,7 @@ struct SettingsView: View {
                 .labelsHidden()
                 .multilineTextAlignment(.trailing)
                 .frame(width: 60)
-            Text(unit).foregroundStyle(.secondary)
+            Text(unit).foregroundStyle(.secondary).frame(width: 54, alignment: .leading)
         }
     }
 }
