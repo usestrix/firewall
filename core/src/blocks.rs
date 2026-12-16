@@ -25,6 +25,8 @@ pub struct BlockedPackage {
     pub version: Option<String>,
     pub filter: &'static str,
     pub reason: String,
+    #[serde(skip)]
+    pid: Option<i32>,
 }
 
 struct Blocks {
@@ -39,27 +41,34 @@ static BLOCKS: Mutex<Blocks> =
     Mutex::new(Blocks { last_id: 0, unsent: Vec::new(), held: Vec::new(), polled: None });
 
 /// Records a block and holds a new package's download for up to `HOLD`. Returns whether it was allowed.
-pub async fn block(eco: &'static str, pkg: &Package, filter: &'static str, reason: &str) -> bool {
-    let Some(mut answer) = record(eco, pkg, filter, reason) else {
+pub async fn block(
+    eco: &'static str,
+    pkg: &Package,
+    filter: &'static str,
+    reason: &str,
+    pid: Option<i32>,
+) -> bool {
+    let Some(mut answer) = record(eco, pkg, filter, reason, pid) else {
         return false;
     };
     let allowed = tokio::time::timeout(HOLD, answer.wait_for(|allowed| *allowed)).await;
     matches!(allowed, Ok(Ok(_)))
 }
 
-/// The app's requests: `blocks`, `allow <id>`, `allow-once <id>` or `allow-window`.
+/// The app's requests: `blocks`, `allow <id>`, `allow-once <id>`, `released <id>` or `allow-window`.
 /// An allow replies `late` if the download had stopped waiting.
 pub fn answer(firewall: &Firewall, config: &Path, request: &str) -> String {
     if request == "blocks" {
         return serde_json::to_string(&take()).expect("blocks serialize");
     }
     if request == "allow-window" {
-        open_allow_window(firewall);
+        open_allow_window(firewall, None, ONCE);
         return "ok".to_owned();
     }
     let result = match request.split_once(' ').map(|(verb, id)| (verb, id.parse())) {
         Some(("allow", Ok(id))) => trust(firewall, config, id),
         Some(("allow-once", Ok(id))) => allow_once(firewall, id),
+        Some(("released", Ok(id))) => return released(id).to_string(),
         _ => Err(format!("unknown message {request}").into()),
     };
     match result {
@@ -81,6 +90,7 @@ fn record(
     pkg: &Package,
     filter: &'static str,
     reason: &str,
+    pid: Option<i32>,
 ) -> Option<watch::Receiver<bool>> {
     let mut blocks = lock();
     let watched = blocks.polled.is_some_and(|polled| polled.elapsed() < WATCHED);
@@ -91,6 +101,7 @@ fn record(
             && held.eco == eco
             && held.name == pkg.name
             && held.version == pkg.version
+            && held.pid == pid
     });
     if let (true, Some((_, wake))) = (holds, waiting) {
         return Some(wake.subscribe());
@@ -103,6 +114,7 @@ fn record(
         version: pkg.version.clone(),
         filter,
         reason: reason.to_owned(),
+        pid,
     };
     push(&mut blocks.unsent, block.clone());
     if filter != "age" {
@@ -120,6 +132,7 @@ fn trust(firewall: &Firewall, config: &Path, id: u64) -> Result<bool, BoxError> 
     config::allow(config, block.eco, &block.name, &version)?;
     let package = PackageEntry { name: block.name, version: Some(version), reason: None };
     firewall.lift_age_check(block.eco, package, None);
+    open_configured_window(firewall, block.pid);
     Ok(release(id))
 }
 
@@ -127,15 +140,32 @@ fn allow_once(firewall: &Firewall, id: u64) -> Result<bool, BoxError> {
     let block = held(id)?;
     let package = PackageEntry { name: block.name, version: block.version, reason: None };
     firewall.lift_age_check(block.eco, package, Some(Instant::now() + ONCE));
+    open_configured_window(firewall, block.pid);
     Ok(release(id))
 }
 
-/// Every new package, and the downloads already waiting.
-fn open_allow_window(firewall: &Firewall) {
-    firewall.open_allow_window(Instant::now() + ONCE);
-    for (_, wake) in &lock().held {
-        wake.send_replace(true);
+/// So one install is not answered package by package: the asking process's other new packages,
+/// or everyone's where the OS does not tell which process asked.
+fn open_configured_window(firewall: &Firewall, pid: Option<i32>) {
+    let minutes = firewall.config.allow_window_minutes;
+    if minutes > 0 {
+        open_allow_window(firewall, pid, Duration::from_secs(60 * minutes));
     }
+}
+
+/// Lets through that process's new packages, or everyone's without a pid, and those already waiting.
+fn open_allow_window(firewall: &Firewall, pid: Option<i32>, lasting: Duration) {
+    firewall.open_allow_window(pid, Instant::now() + lasting);
+    for (held, wake) in &lock().held {
+        if pid.is_none() || held.pid == pid {
+            wake.send_replace(true);
+        }
+    }
+}
+
+/// Whether a held package was let through, so the app need not ask about it.
+fn released(id: u64) -> bool {
+    lock().held.iter().any(|(held, wake)| held.id == id && *wake.borrow())
 }
 
 fn held(id: u64) -> Result<BlockedPackage, BoxError> {

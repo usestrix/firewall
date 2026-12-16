@@ -82,7 +82,7 @@ async fn handle(req: Request, firewall: &Firewall) -> Result<Response, Infallibl
     };
     let url = firewall.mirrored(url);
 
-    let reason = policies::screen(&url, firewall).await;
+    let reason = policies::screen(&url, firewall, None).await;
     telemetry::screened(firewall, &url, reason.as_deref());
     if let Some(reason) = reason {
         warn!(method = %req.method(), %url, %reason, "blocked");

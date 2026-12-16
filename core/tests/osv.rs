@@ -10,9 +10,13 @@ fn osv_separates_a_flagged_crate_from_a_clean_one() {
     let runtime = Runtime::try_new().expect("runtime");
     runtime.block_on(async {
         let firewall = Firewall::default();
-        let flagged = screen("https://static.crates.io/crates/rustdecimal/1.0.0", &firewall).await;
+        let flagged =
+            screen("https://static.crates.io/crates/rustdecimal/1.0.0", &firewall, None).await;
         assert!(flagged.unwrap_or_default().contains("MAL-2022-1"));
-        assert_eq!(screen("https://static.crates.io/crates/serde/1.0.200", &firewall).await, None);
+        assert_eq!(
+            screen("https://static.crates.io/crates/serde/1.0.200", &firewall, None).await,
+            None
+        );
     });
 }
 

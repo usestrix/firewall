@@ -16,8 +16,8 @@ pub struct Firewall {
     filters: Vec<Box<dyn Filter>>,
     /// Each lift expires at its time, or lasts until the firewall stops. Never saved.
     age_lifted: Mutex<Vec<(String, PackageEntry, Option<Instant>)>>,
-    /// Until when no package is checked for age. Never saved.
-    allow_window: Mutex<Option<Instant>>,
+    /// Until when a process's packages skip the age check, or everyone's without a pid. Never saved.
+    allow_windows: Mutex<Vec<(Option<i32>, Instant)>>,
 }
 
 impl Default for Firewall {
@@ -48,7 +48,7 @@ impl Firewall {
             patterns,
             filters,
             age_lifted: Mutex::default(),
-            allow_window: Mutex::default(),
+            allow_windows: Mutex::default(),
         }
     }
 
@@ -116,15 +116,20 @@ impl Firewall {
         lifted.push((eco.to_owned(), package, until));
     }
 
-    pub fn open_allow_window(&self, until: Instant) {
-        *self.allow_window.lock().unwrap_or_else(|e| e.into_inner()) = Some(until);
+    pub fn open_allow_window(&self, pid: Option<i32>, until: Instant) {
+        let mut windows = self.allow_windows.lock().unwrap_or_else(|e| e.into_inner());
+        windows.retain(|(_, until)| *until > Instant::now());
+        windows.push((pid, until));
+    }
+
+    pub fn in_allow_window(&self, pid: Option<i32>) -> bool {
+        let windows = self.allow_windows.lock().unwrap_or_else(|e| e.into_inner());
+        windows.iter().any(|(open_for, until)| {
+            *until > Instant::now() && (open_for.is_none() || *open_for == pid)
+        })
     }
 
     pub fn age_check_lifted(&self, eco: &str, matches: impl Fn(&PackageEntry) -> bool) -> bool {
-        let window = *self.allow_window.lock().unwrap_or_else(|e| e.into_inner());
-        if window.is_some_and(|until| until > Instant::now()) {
-            return true;
-        }
         let lifted = self.age_lifted.lock().unwrap_or_else(|e| e.into_inner());
         lifted.iter().any(|(e, package, until)| {
             e == eco && until.is_none_or(|until| until > Instant::now()) && matches(package)

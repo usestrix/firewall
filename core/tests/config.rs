@@ -105,7 +105,7 @@ async fn an_allowed_version_is_still_checked_for_malware() {
     let (registry, _) =
         firewall.match_on("/go/golang.org/x/net/@v/list", |r| r.prefix).expect("go");
     let pkg = Package { name: "golang.org/x/net".into(), version: Some("0.20.0".into()) };
-    let verdict = consult(&firewall, registry, &pkg).await;
+    let verdict = consult(&firewall, registry, &pkg, None).await;
     assert_eq!(verdict.map(|(filter, _)| filter), Some("denylist"));
 }
 
@@ -115,7 +115,8 @@ async fn a_blocked_package_stays_blocked_when_allowed() {
     let firewall = Firewall::new(serde_json::from_str(config).expect("parses"));
     let registry = BUILT_IN.iter().find(|r| r.eco == "pypi").expect("pypi");
     let pkg = Package { name: "six".into(), version: Some("1.17.0".into()) };
-    let Some(("block", Verdict::Deny(reason))) = consult(&firewall, registry, &pkg).await else {
+    let Some(("block", Verdict::Deny(reason))) = consult(&firewall, registry, &pkg, None).await
+    else {
         panic!("not blocked");
     };
     assert_eq!(reason, "is blocked: typosquat");
@@ -126,7 +127,7 @@ async fn failing_closed_blocks_what_could_not_be_checked() {
     let config = r#"{"fail_open": false, "denylist": {"base": "http://127.0.0.1:1"}}"#;
     let firewall = Firewall::new(serde_json::from_str(config).expect("parses"));
     let url = "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz";
-    let blocked = screen(url, &firewall).await.unwrap_or_default();
+    let blocked = screen(url, &firewall, None).await.unwrap_or_default();
     assert!(blocked.contains("could not be checked"), "{blocked:?}");
 }
 
@@ -142,7 +143,8 @@ async fn lifting_the_age_check_still_checks_for_malware() {
         PackageEntry { name: pkg.name.clone(), version: None, reason: None },
         None,
     );
-    let (filter, _) = consult(&firewall, registry, &pkg).await.expect("the denylist still runs");
+    let (filter, _) =
+        consult(&firewall, registry, &pkg, None).await.expect("the denylist still runs");
     assert_eq!(filter, "denylist");
 }
 
