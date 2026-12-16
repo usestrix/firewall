@@ -171,6 +171,18 @@ pub fn set_api_key(path: &Path, key: &str) -> std::io::Result<()> {
     })
 }
 
+/// Sets `api_url` in the file and drops its `api_key`, which belongs to the previous server.
+pub fn set_api_url(path: &Path, url: &str) -> std::io::Result<()> {
+    edit(path, |config| {
+        if parse_url(url, &["https"]).is_none() {
+            return Err(format!("{url:?} is not an https URL"));
+        }
+        config["api_url"] = url.into();
+        config.as_object_mut().expect("edit checked it").remove("api_key");
+        Ok(())
+    })
+}
+
 fn edit(path: &Path, change: impl FnOnce(&mut Value) -> Result<(), String>) -> std::io::Result<()> {
     let invalid =
         |e: String| Error::new(ErrorKind::InvalidData, format!("{}: {e}", path.display()));

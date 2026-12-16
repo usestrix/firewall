@@ -71,6 +71,10 @@ impl TransparentProxyHandler for Handler {
                 .await
                 .unwrap_or_else(|error| format!("error: {error}")),
             "signed-in" => SIGNED_IN.lock().unwrap().clone(),
+            "api-url" => self.firewall.config.api_url.clone(),
+            url if url.starts_with("api-url ") => {
+                save_privately(config::set_api_url(PRIVATE_CONFIG_FILE.as_ref(), &url[8..]))
+            }
             other => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
         }))
     }
@@ -144,7 +148,7 @@ async fn sign_in(api_url: String) -> String {
     *SIGNED_IN.lock().unwrap() = "pending".to_owned();
     tokio::spawn(async move {
         let outcome = match org::signed_in_key(&api_url, sign_in).await {
-            Ok(key) => save_api_key(&key),
+            Ok(key) => save_privately(config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), &key)),
             Err(error) => format!("error: {error}"),
         };
         *SIGNED_IN.lock().unwrap() = outcome;
@@ -153,8 +157,8 @@ async fn sign_in(api_url: String) -> String {
 }
 
 /// Applies at the next restart.
-fn save_api_key(key: &str) -> String {
-    let saved = config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key).and_then(|()| {
+fn save_privately(written: std::io::Result<()>) -> String {
+    let saved = written.and_then(|()| {
         std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
     });
     match saved {

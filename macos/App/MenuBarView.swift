@@ -43,6 +43,11 @@ struct MenuBarView: View {
         }
         .disabled(model.busy || !model.screening)
 
+        Button("Strix Server…") {
+            Task { await model.changeServer() }
+        }
+        .disabled(model.busy || !model.screening)
+
         if !model.blocked.isEmpty {
             Divider()
             ForEach(model.blocked) { package in

@@ -246,6 +246,34 @@ final class FirewallModel: NSObject, ObservableObject {
     /// The key picks the organization whose settings apply to every user, so saving it takes an admin.
     func signIn() async {
         guard AdminAuthorization.confirm() else { return }
+        await startSignIn()
+    }
+
+    /// For a self-hosted Strix. The saved key belongs to the old server, so this signs in again.
+    func changeServer() async {
+        guard AdminAuthorization.confirm() else { return }
+        do {
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+            field.stringValue = try await providerMessage("api-url")
+            let alert = NSAlert()
+            alert.messageText = "Strix Server"
+            alert.informativeText = "Where your Strix app's API is. You will sign in again."
+            alert.accessoryView = field
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let reply = try await providerMessage("api-url \(field.stringValue)")
+            guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
+            log("Strix server set to \(field.stringValue)")
+            await restart()
+            await startSignIn()
+        } catch {
+            log("Could not change the Strix server: \(error.localizedDescription)")
+        }
+    }
+
+    private func startSignIn() async {
         do {
             var reply = try await providerMessage("sign-in")
             let parts = reply.split(separator: " ")
