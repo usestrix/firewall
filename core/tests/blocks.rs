@@ -28,7 +28,7 @@ async fn allowing_once_releases_the_held_download() {
         "and the rest of the install"
     );
     assert!(!firewall.age_check_lifted("npm", |_| false));
-    assert_eq!(answer(&firewall, config, "allow-new"), "ok");
+    assert_eq!(answer(&firewall, config, "allow-window"), "ok");
     assert!(firewall.age_check_lifted("npm", |_| false), "every new package for a minute");
     assert!(
         !block("npm", &Package { name: "evil".into(), version: None }, "denylist", "is malware")

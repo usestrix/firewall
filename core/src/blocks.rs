@@ -47,14 +47,14 @@ pub async fn block(eco: &'static str, pkg: &Package, filter: &'static str, reaso
     matches!(allowed, Ok(Ok(_)))
 }
 
-/// The app's requests: `blocks`, `allow <id>`, `allow-once <id>` or `allow-new`.
+/// The app's requests: `blocks`, `allow <id>`, `allow-once <id>` or `allow-window`.
 /// An allow replies `late` if the download had stopped waiting.
 pub fn answer(firewall: &Firewall, config: &Path, request: &str) -> String {
     if request == "blocks" {
         return serde_json::to_string(&take()).expect("blocks serialize");
     }
-    if request == "allow-new" {
-        allow_new(firewall);
+    if request == "allow-window" {
+        open_allow_window(firewall);
         return "ok".to_owned();
     }
     let result = match request.split_once(' ').map(|(verb, id)| (verb, id.parse())) {
@@ -131,8 +131,8 @@ fn allow_once(firewall: &Firewall, id: u64) -> Result<bool, BoxError> {
 }
 
 /// Every new package, and the downloads already waiting.
-fn allow_new(firewall: &Firewall) {
-    firewall.lift_age_checks(Instant::now() + ONCE);
+fn open_allow_window(firewall: &Firewall) {
+    firewall.open_allow_window(Instant::now() + ONCE);
     for (_, wake) in &lock().held {
         wake.send_replace(true);
     }

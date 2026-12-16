@@ -17,7 +17,7 @@ pub struct Firewall {
     /// Each lift expires at its time, or lasts until the firewall stops. Never saved.
     age_lifted: Mutex<Vec<(String, PackageEntry, Option<Instant>)>>,
     /// Until when no package is checked for age. Never saved.
-    age_lifted_for_all: Mutex<Option<Instant>>,
+    allow_window: Mutex<Option<Instant>>,
 }
 
 impl Default for Firewall {
@@ -48,7 +48,7 @@ impl Firewall {
             patterns,
             filters,
             age_lifted: Mutex::default(),
-            age_lifted_for_all: Mutex::default(),
+            allow_window: Mutex::default(),
         }
     }
 
@@ -116,13 +116,13 @@ impl Firewall {
         lifted.push((eco.to_owned(), package, until));
     }
 
-    pub fn lift_age_checks(&self, until: Instant) {
-        *self.age_lifted_for_all.lock().unwrap_or_else(|e| e.into_inner()) = Some(until);
+    pub fn open_allow_window(&self, until: Instant) {
+        *self.allow_window.lock().unwrap_or_else(|e| e.into_inner()) = Some(until);
     }
 
     pub fn age_check_lifted(&self, eco: &str, matches: impl Fn(&PackageEntry) -> bool) -> bool {
-        let for_all = *self.age_lifted_for_all.lock().unwrap_or_else(|e| e.into_inner());
-        if for_all.is_some_and(|until| until > Instant::now()) {
+        let window = *self.allow_window.lock().unwrap_or_else(|e| e.into_inner());
+        if window.is_some_and(|until| until > Instant::now()) {
             return true;
         }
         let lifted = self.age_lifted.lock().unwrap_or_else(|e| e.into_inner());
