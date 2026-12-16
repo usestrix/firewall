@@ -51,7 +51,7 @@ struct SettingsView: View {
                 }
                 Section("Reporting") {
                     LabeledContent("Reporting to") {
-                        Text(signedIn ? organization ?? "My Strix Org" : "No one").foregroundStyle(.secondary)
+                        Text(signedIn ? organization ?? "Signed in" : "No one").foregroundStyle(.secondary)
                     }
                     Picker("Sign in to", selection: $selfHosted) {
                         Text("strix.ai").tag(false)
