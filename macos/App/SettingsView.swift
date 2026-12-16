@@ -13,6 +13,7 @@ struct ShownSettings: Codable {
     var settings: FirewallSettings
     /// The config keys the organization set.
     var managed: [String]
+    var signed_in: Bool
 }
 
 struct SettingsView: View {
@@ -23,17 +24,18 @@ struct SettingsView: View {
     @ObservedObject var model: FirewallModel
     @State private var settings: FirewallSettings?
     @State private var managed: [String] = []
+    @State private var signedIn = false
     @State private var selfHosted = false
 
     var body: some View {
         if let settings = Binding($settings) {
             Form {
                 if !managed.isEmpty {
-                    Label("Your organization sets the grayed-out settings.", systemImage: "building.2")
+                    Label("Your organization has set some options.", systemImage: "building.2")
                         .foregroundStyle(.secondary)
                 }
                 Section("New versions") {
-                    LabeledContent("Block versions newer than") {
+                    LabeledContent("Block packages newer than") {
                         number(settings.min_age_hours, unit: "hours")
                     }
                     .disabled(managed.contains("min_age_hours"))
@@ -45,6 +47,15 @@ struct SettingsView: View {
                         .disabled(managed.contains("fail_open"))
                 }
                 Section("Reporting") {
+                    LabeledContent(signedIn ? "Signed in" : "Not signed in") {
+                        Button(signedIn ? "Sign in again" : "Sign in with Strix") {
+                            Task {
+                                await model.signIn()
+                                await load()
+                            }
+                        }
+                        .disabled(model.busy)
+                    }
                     Picker("Report to", selection: $selfHosted) {
                         Text("Strix").tag(false)
                         Text("Custom").tag(true)
@@ -74,13 +85,16 @@ struct SettingsView: View {
         } else {
             Text("Start screening to change settings.")
                 .padding(40)
-                .task {
-                    let shown = await model.settings()
-                    settings = shown?.settings
-                    managed = shown?.managed ?? []
-                    selfHosted = settings.map { $0.api_url != Self.cloud } ?? false
-                }
+                .task { await load() }
         }
+    }
+
+    private func load() async {
+        guard let shown = await model.settings() else { return }
+        settings = shown.settings
+        managed = shown.managed
+        signedIn = shown.signed_in
+        selfHosted = shown.settings.api_url != Self.cloud
     }
 
     private func number(_ value: Binding<Int>, unit: String) -> some View {

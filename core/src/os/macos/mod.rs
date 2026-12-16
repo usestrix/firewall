@@ -157,14 +157,20 @@ async fn sign_in(api_url: String) -> String {
 
 /// The config files' settings, but the running ones where the organization set them.
 fn settings(running: &FirewallConfig) -> std::io::Result<String> {
-    let mut settings = load_config()?.settings();
+    let config = load_config()?;
+    let mut settings = config.settings();
     let managed = org::managed();
     for (key, value) in running.settings() {
         if managed.contains(&key) {
             settings.insert(key, value);
         }
     }
-    Ok(serde_json::json!({ "settings": settings, "managed": managed }).to_string())
+    Ok(serde_json::json!({
+        "settings": settings,
+        "managed": managed,
+        "signed_in": config.api_key.is_some(),
+    })
+    .to_string())
 }
 
 /// Applies at the next restart. A new server needs a new sign-in, so the old key goes.
