@@ -243,6 +243,36 @@ final class FirewallModel: NSObject, ObservableObject {
         }
     }
 
+    /// The key picks the organization whose settings apply to every user, so saving it takes an admin.
+    func signIn() async {
+        guard AdminAuthorization.confirm() else { return }
+        do {
+            var reply = try await providerMessage("sign-in")
+            let parts = reply.split(separator: " ")
+            guard reply.hasPrefix("https://"), parts.count == 2, let page = URL(string: String(parts[0])) else {
+                throw FirewallError.extensionRefused(reply)
+            }
+            let alert = NSAlert()
+            alert.messageText = "Sign in with Strix"
+            alert.informativeText = "Your browser will ask you to confirm this code:\n\n\(parts[1])"
+            alert.addButton(withTitle: "Continue")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            NSWorkspace.shared.open(page)
+            reply = "pending"
+            while reply == "pending" {
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+                reply = try await providerMessage("signed-in")
+            }
+            guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
+            log("Signed in to Strix")
+            await restart()
+        } catch {
+            log("Could not sign in to Strix: \(error.localizedDescription)")
+        }
+    }
+
     /// The extension cannot message the app, so the app asks it for blocks.
     private func watchBlocks() async {
         while true {

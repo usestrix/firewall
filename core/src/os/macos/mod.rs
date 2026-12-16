@@ -4,9 +4,9 @@ mod uninstall;
 
 pub use uninstall::uninstall;
 
-use crate::config::FirewallConfig;
+use crate::config::{self, FirewallConfig};
 use crate::Firewall;
-use crate::{blocks, mitm, telemetry};
+use crate::{blocks, mitm, org, telemetry};
 use rama::bytes::Bytes;
 use rama::error::BoxError;
 use rama::io::BridgeIo;
@@ -26,7 +26,7 @@ use std::convert::Infallible;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -38,6 +38,9 @@ const CA_FILE: &str = "/Library/Application Support/Firewall/ca.pem";
 const CONFIG_FILE: &str = "/Library/Application Support/Firewall/config.json";
 /// Only root reads it, where everyone reads the rest of the folder, so it holds the API key.
 const PRIVATE_CONFIG_FILE: &str = "/Library/Application Support/Firewall/service.json";
+
+/// How the last sign-in ended: `pending`, `ok` or `error: ...`.
+static SIGNED_IN: Mutex<String> = Mutex::new(String::new());
 
 #[derive(Clone)]
 struct Handler {
@@ -63,6 +66,11 @@ impl TransparentProxyHandler for Handler {
         let message = String::from_utf8_lossy(&message).into_owned();
         Some(Bytes::from(match message.as_str() {
             "ca" => self.ca.pem.clone(),
+            // This callback's thread has too small a stack for an HTTP request.
+            "sign-in" => tokio::spawn(sign_in(self.firewall.config.api_url.clone()))
+                .await
+                .unwrap_or_else(|error| format!("error: {error}")),
+            "signed-in" => SIGNED_IN.lock().unwrap().clone(),
             other => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
         }))
     }
@@ -124,6 +132,35 @@ fn handler(exec: Executor) -> Result<Handler, BoxError> {
     let ca = Arc::new(ca.inspect_err(|_| telemetry::error("ca"))?);
     let service = mitm::mitm_service(firewall.clone(), &ca, signer, None, exec);
     Ok(Handler { ca, hosts, firewall, service })
+}
+
+/// Replies with the page to open and the code to show; the approval is awaited in the background.
+async fn sign_in(api_url: String) -> String {
+    let sign_in = match org::sign_in(&api_url).await {
+        Ok(sign_in) => sign_in,
+        Err(error) => return format!("error: {error}"),
+    };
+    let page = format!("{} {}", sign_in.verification_uri_complete, sign_in.user_code);
+    *SIGNED_IN.lock().unwrap() = "pending".to_owned();
+    tokio::spawn(async move {
+        let outcome = match org::signed_in_key(&api_url, sign_in).await {
+            Ok(key) => save_api_key(&key),
+            Err(error) => format!("error: {error}"),
+        };
+        *SIGNED_IN.lock().unwrap() = outcome;
+    });
+    page
+}
+
+/// Applies at the next restart.
+fn save_api_key(key: &str) -> String {
+    let saved = config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key).and_then(|()| {
+        std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
+    });
+    match saved {
+        Ok(()) => "ok".to_owned(),
+        Err(error) => format!("error: {error}"),
+    }
 }
 
 /// stderr is invisible in a system extension, so events go to the unified log:
