@@ -16,23 +16,50 @@ struct SettingsView: View {
     @State private var settings: FirewallSettings?
 
     var body: some View {
-        Form {
-            if let settings = Binding($settings) {
-                TextField("Hold new versions back (hours)", value: settings.min_age_hours, format: .number)
-                TextField("After allowing one, allow the rest (minutes)", value: settings.allow_window_minutes, format: .number)
-                Toggle("Allow packages that can't be checked", isOn: settings.fail_open)
-                Toggle("Send anonymized usage to Strix", isOn: settings.telemetry)
-                TextField("Strix server", text: settings.api_url)
-                Button("Save") {
-                    Task { await model.save(settings.wrappedValue) }
+        if let settings = Binding($settings) {
+            Form {
+                Section("Packages") {
+                    LabeledContent("Hold new versions back") {
+                        number(settings.min_age_hours, unit: "hours")
+                    }
+                    LabeledContent("After allowing one, allow the rest for") {
+                        number(settings.allow_window_minutes, unit: "minutes")
+                    }
+                    Toggle("Allow packages that can't be checked", isOn: settings.fail_open)
                 }
-                .disabled(model.busy)
-            } else {
-                Text("Start screening to change settings.")
+                Section("Strix") {
+                    TextField("Server", text: settings.api_url)
+                    Toggle("Send anonymized usage", isOn: settings.telemetry)
+                }
             }
+            .formStyle(.grouped)
+            .frame(width: 480)
+            .fixedSize()
+            .safeAreaInset(edge: .bottom) {
+                HStack {
+                    Spacer()
+                    Button("Save") {
+                        Task { await model.save(settings.wrappedValue) }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.busy)
+                }
+                .padding([.horizontal, .bottom], 20)
+            }
+        } else {
+            Text("Start screening to change settings.")
+                .padding(40)
+                .task { settings = await model.settings() }
         }
-        .padding()
-        .frame(width: 460)
-        .task { settings = await model.settings() }
+    }
+
+    private func number(_ value: Binding<Int>, unit: String) -> some View {
+        HStack {
+            TextField("", value: value, format: .number)
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .frame(width: 60)
+            Text(unit).foregroundStyle(.secondary)
+        }
     }
 }
