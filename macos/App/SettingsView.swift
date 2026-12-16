@@ -102,7 +102,10 @@ struct SettingsView: View {
             TextField("", value: value, format: .number)
                 .labelsHidden()
                 .multilineTextAlignment(.trailing)
+                .textFieldStyle(.roundedBorder)
                 .frame(width: 60)
+            Stepper("", value: value, in: 0...8760)
+                .labelsHidden()
             Text(unit).foregroundStyle(.secondary).frame(width: 54, alignment: .leading)
         }
     }
