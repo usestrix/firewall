@@ -101,14 +101,16 @@ pub async fn sign_in(api_url: &str) -> Result<SignIn, String> {
 }
 
 /// Waits for the approval; the key can only read firewall settings and report blocks.
-pub async fn signed_in_key(api_url: &str, sign_in: SignIn) -> Result<String, String> {
+/// The key and its organization's name.
+pub async fn signed_in_key(api_url: &str, sign_in: SignIn) -> Result<(String, String), String> {
     let body = json!({ "device_code": sign_in.device_code, "client": "firewall" }).to_string();
     let deadline = Instant::now() + Duration::from_secs(sign_in.expires_in);
     while Instant::now() < deadline {
         tokio::time::sleep(Duration::from_secs(sign_in.interval)).await;
         let reply = post_unsigned(api_url, "cli/login/poll", body.clone()).await?;
         if let Some(key) = reply["api_token"].as_str() {
-            return Ok(key.to_owned());
+            let organization = reply["organization_name"].as_str().unwrap_or_default();
+            return Ok((key.to_owned(), organization.to_owned()));
         }
         if !matches!(reply["error"].as_str(), Some("authorization_pending" | "slow_down")) {
             return Err(reply["detail"].as_str().unwrap_or("Strix refused the sign-in").to_owned());

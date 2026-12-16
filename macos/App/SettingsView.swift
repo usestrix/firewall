@@ -14,6 +14,8 @@ struct ShownSettings: Codable {
     /// The config keys the organization set.
     var managed: [String]
     var signed_in: Bool
+    /// Absent for a key that was not saved by signing in.
+    var organization: String?
 }
 
 struct SettingsView: View {
@@ -25,6 +27,7 @@ struct SettingsView: View {
     @State private var settings: FirewallSettings?
     @State private var managed: [String] = []
     @State private var signedIn = false
+    @State private var organization: String?
     @State private var selfHosted = false
 
     var body: some View {
@@ -48,7 +51,7 @@ struct SettingsView: View {
                 }
                 Section("Reporting") {
                     LabeledContent("Reporting to") {
-                        Text(signedIn ? "My Strix Org" : "No one").foregroundStyle(.secondary)
+                        Text(signedIn ? organization ?? "My Strix Org" : "No one").foregroundStyle(.secondary)
                     }
                     Picker("Sign in to", selection: $selfHosted) {
                         Text("strix.ai").tag(false)
@@ -103,6 +106,7 @@ struct SettingsView: View {
         settings = shown.settings
         managed = shown.managed
         signedIn = shown.signed_in
+        organization = shown.organization
         selfHosted = shown.settings.api_url != Self.cloud
     }
 

@@ -33,6 +33,8 @@ pub struct FirewallConfig {
     pub registries: HashMap<String, Vec<String>>,
     /// A Strix API key, which applies the organization's settings and blocks from the Strix app.
     pub api_key: Option<String>,
+    /// The key's organization, saved at sign-in to show in the settings window.
+    pub organization: Option<String>,
     pub api_url: String,
 }
 
@@ -69,6 +71,7 @@ impl Default for FirewallConfig {
             telemetry: true,
             registries: HashMap::new(),
             api_key: None,
+            organization: None,
             api_url: "https://app.strix.ai/api/v1".into(),
         }
     }
@@ -175,10 +178,11 @@ pub fn allow(path: &Path, eco: &str, name: &str, version: &str) -> std::io::Resu
     })
 }
 
-/// Sets `api_key` in the file, leaving the rest of it as written.
-pub fn set_api_key(path: &Path, key: &str) -> std::io::Result<()> {
+/// Sets `api_key` and its `organization` in the file, leaving the rest of it as written.
+pub fn set_api_key(path: &Path, key: &str, organization: &str) -> std::io::Result<()> {
     edit(path, |config| {
         config["api_key"] = key.into();
+        config["organization"] = organization.into();
         Ok(())
     })
 }
@@ -209,7 +213,9 @@ pub fn set_settings(path: &Path, settings: &str, managed: &[String]) -> std::io:
 /// Removes `api_key` from the file, as a key is only good for the server that issued it.
 pub fn clear_api_key(path: &Path) -> std::io::Result<()> {
     edit(path, |config| {
-        config.as_object_mut().expect("edit checked it").remove("api_key");
+        let config = config.as_object_mut().expect("edit checked it");
+        config.remove("api_key");
+        config.remove("organization");
         Ok(())
     })
 }

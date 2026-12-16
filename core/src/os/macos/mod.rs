@@ -147,7 +147,9 @@ async fn sign_in(api_url: String) -> String {
     *SIGNED_IN.lock().unwrap() = "pending".to_owned();
     tokio::spawn(async move {
         let outcome = match org::signed_in_key(&api_url, sign_in).await {
-            Ok(key) => reply(save_api_key(&key).map(|()| "ok".to_owned())),
+            Ok((key, organization)) => {
+                reply(save_api_key(&key, &organization).map(|()| "ok".to_owned()))
+            }
             Err(error) => format!("error: {error}"),
         };
         *SIGNED_IN.lock().unwrap() = outcome;
@@ -169,6 +171,7 @@ fn settings(running: &FirewallConfig) -> std::io::Result<String> {
         "settings": settings,
         "managed": managed,
         "signed_in": config.api_key.is_some(),
+        "organization": config.organization,
     })
     .to_string())
 }
@@ -185,8 +188,8 @@ fn save_settings(api_url: &str, settings: &str) -> std::io::Result<String> {
 }
 
 /// Applies at the next restart.
-fn save_api_key(key: &str) -> std::io::Result<()> {
-    config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key)?;
+fn save_api_key(key: &str, organization: &str) -> std::io::Result<()> {
+    config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key, organization)?;
     std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
 }
 
