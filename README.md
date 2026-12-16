@@ -69,7 +69,7 @@ Settings are in a `config.json`:
 - Machine-wide: `/Library/Application Support/Firewall/` on macOS, `%ProgramData%\Strix Firewall\`
   on Windows. Only an admin can edit it; restart from the menu bar or tray to apply. Anyone on the
   machine can read it, so put `api_key` in a `service.json` beside it, which only admins can read.
-  On macOS, **Strix API Key…** in the menu bar saves it there.
+  On macOS, **Add Strix API Key…** in the menu bar saves it there.
 - Command prefix: `~/.config/firewall/` on Linux, `~/Library/Application Support/com.usestrix.firewall/`
   on macOS, `%APPDATA%\usestrix\firewall\config\` on Windows.
 

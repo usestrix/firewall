@@ -38,7 +38,7 @@ struct MenuBarView: View {
         }
         .disabled(!model.screening)
 
-        Button("Strix API Key…") {
+        Button("Add Strix API Key…") {
             Task { await model.setAPIKey() }
         }
         .disabled(model.busy || !model.screening)
