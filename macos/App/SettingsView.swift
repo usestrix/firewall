@@ -46,24 +46,28 @@ struct SettingsView: View {
                     Toggle("Allow installs when a check fails", isOn: settings.fail_open)
                         .disabled(managed.contains("fail_open"))
                 }
-                Section("My Strix Org") {
-                    LabeledContent(signedIn ? "Signed in" : "Not signed in") {
-                        Button(signedIn ? "Sign in again" : "Sign in with Strix") {
-                            Task {
-                                await model.signIn()
-                                await load()
-                            }
-                        }
-                        .disabled(model.busy)
+                Section("Reporting") {
+                    LabeledContent("Reporting to") {
+                        Text(signedIn ? "My Strix Org" : "No one").foregroundStyle(.secondary)
                     }
-                    Picker("Server", selection: $selfHosted) {
-                        Text("Strix").tag(false)
+                    Picker("Sign in to", selection: $selfHosted) {
+                        Text("strix.ai").tag(false)
                         Text("Custom").tag(true)
                     }
                     if selfHosted {
                         TextField("URL", text: settings.api_url, prompt: Text(Self.cloud))
                     }
-                    Toggle("Share anonymous usage data", isOn: settings.telemetry)
+                    HStack {
+                        Spacer()
+                        Button("Sign In") {
+                            Task {
+                                await model.save(chosen(settings.wrappedValue), signIn: true)
+                                await load()
+                            }
+                        }
+                        .disabled(model.busy)
+                    }
+                    Toggle("Share anonymous telemetry", isOn: settings.telemetry)
                         .disabled(managed.contains("telemetry"))
                 }
             }
@@ -74,8 +78,7 @@ struct SettingsView: View {
                 HStack {
                     Spacer()
                     Button("Save") {
-                        if !selfHosted { settings.wrappedValue.api_url = Self.cloud }
-                        Task { await model.save(settings.wrappedValue) }
+                        Task { await model.save(chosen(settings.wrappedValue)) }
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.busy)
@@ -87,6 +90,12 @@ struct SettingsView: View {
                 .padding(40)
                 .task { await load() }
         }
+    }
+
+    private func chosen(_ settings: FirewallSettings) -> FirewallSettings {
+        var settings = settings
+        if !selfHosted { settings.api_url = Self.cloud }
+        return settings
     }
 
     private func load() async {

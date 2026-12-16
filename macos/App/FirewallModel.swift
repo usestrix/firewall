@@ -255,7 +255,7 @@ final class FirewallModel: NSObject, ObservableObject {
     }
 
     /// The settings apply to every user of the Mac, so saving them takes an admin.
-    func save(_ settings: FirewallSettings) async {
+    func save(_ settings: FirewallSettings, signIn: Bool = false) async {
         guard AdminAuthorization.confirm() else { return }
         do {
             let json = String(decoding: try JSONEncoder().encode(settings), as: UTF8.self)
@@ -264,7 +264,7 @@ final class FirewallModel: NSObject, ObservableObject {
             guard reply == "ok" || reply == "sign-in" else { throw FirewallError.extensionRefused(reply) }
             log("Saved the settings")
             await restart()
-            if reply == "sign-in" { await startSignIn() }
+            if reply == "sign-in" || signIn { await startSignIn() }
         } catch {
             log("Could not save the settings: \(error.localizedDescription)")
         }
