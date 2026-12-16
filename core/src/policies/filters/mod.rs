@@ -32,6 +32,7 @@ pub async fn consult(
     firewall: &Firewall,
     registry: &'static Registry,
     pkg: &Package,
+    pid: Option<i32>,
 ) -> Option<(&'static str, Verdict)> {
     if let Some(entry) = listed(&firewall.config.block, registry, pkg) {
         let reason = match &entry.reason {
@@ -41,6 +42,7 @@ pub async fn consult(
         return Some(("block", Verdict::Deny(reason)));
     }
     let lifted = listed(&firewall.config.allow, registry, pkg).is_some()
+        || firewall.age_checks_lifted(pid)
         || firewall.age_check_lifted(registry.eco, |entry| matches(registry, pkg, entry));
     let mut unsure = None;
     for filter in firewall.filters() {

@@ -43,7 +43,7 @@ pub async fn decide(request_target: &str, firewall: &Firewall) -> Decision {
     let eco = registry.eco;
     let check = match resolved.pkg {
         None => Check::NoPackage,
-        Some(pkg) => match consult(firewall, registry, &pkg).await {
+        Some(pkg) => match consult(firewall, registry, &pkg, None).await {
             None => Check::Allowed(pkg),
             Some((filter, Verdict::Deny(reason))) => {
                 crate::org::blocked(eco, &pkg, filter, &reason);
@@ -61,7 +61,8 @@ pub async fn decide(request_target: &str, firewall: &Firewall) -> Decision {
     Decision::Allow { target, check }
 }
 
-pub async fn screen(url: &str, firewall: &Firewall) -> Option<String> {
+/// `pid` is the client's, where the OS tells.
+pub async fn screen(url: &str, firewall: &Firewall, pid: Option<i32>) -> Option<String> {
     let path = url.split_once('?').map_or(url, |(path, _)| path);
     let (registry, rest) = firewall.match_on(path, |r| r.upstream)?;
     let Some(pkg) = firewall.resolve(registry, rest).pkg else {
@@ -69,9 +70,9 @@ pub async fn screen(url: &str, firewall: &Firewall) -> Option<String> {
         return None;
     };
     info!(eco = registry.eco, pkg = %pkg.label(), %url, "screening");
-    match consult(firewall, registry, &pkg).await {
+    match consult(firewall, registry, &pkg, pid).await {
         Some((filter, Verdict::Deny(reason))) => {
-            if crate::blocks::block(registry.eco, &pkg, filter, &reason).await {
+            if crate::blocks::block(registry.eco, &pkg, filter, &reason, pid).await {
                 info!(eco = registry.eco, pkg = %pkg.label(), "allowed while held");
                 return None;
             }

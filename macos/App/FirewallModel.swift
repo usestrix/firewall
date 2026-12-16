@@ -249,6 +249,8 @@ final class FirewallModel: NSObject, ObservableObject {
             if screening, let reply = try? await providerMessage("blocks"),
                let packages = try? JSONDecoder().decode([BlockedPackage].self, from: Data(reply.utf8)) {
                 for package in packages where !blocked.contains(package) {
+                    // Allowing one package lets the rest of its install through.
+                    if (try? await providerMessage("released \(package.id)")) == "true" { continue }
                     blocked.append(package)
                     if let allowance = BlockAlert.show(package) { await allow(package, allowance) }
                 }

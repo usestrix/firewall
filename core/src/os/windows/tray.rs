@@ -217,7 +217,11 @@ impl Tray {
         let allowed = self.allowed.0.clone();
         std::thread::spawn(move || {
             for package in new {
-                if let Some(trust) = alert(&package) {
+                // Allowing one package lets the rest of its install through.
+                let released = ask_service(&format!("released {}", package.id));
+                if released.is_ok_and(|reply| reply == "true") {
+                    let _ = allowed.send(package);
+                } else if let Some(trust) = alert(&package) {
                     allow(package, trust, &allowed);
                 }
             }

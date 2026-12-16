@@ -19,8 +19,8 @@ fn every_registry_reports_when_a_version_was_published() {
             |hours| Firewall::new(FirewallConfig { min_age_hours: hours, ..Default::default() });
         let (lenient, strict) = (firewall(24), firewall(24 * 365 * 100));
         for url in OLD_DOWNLOADS {
-            assert_eq!(screen(url, &lenient).await, None, "{url}");
-            let blocked = screen(url, &strict).await.unwrap_or_default();
+            assert_eq!(screen(url, &lenient, None).await, None, "{url}");
+            let blocked = screen(url, &strict, None).await.unwrap_or_default();
             assert!(blocked.contains("hour minimum"), "{url}: {blocked:?}");
         }
     });

@@ -18,6 +18,8 @@ pub struct FirewallConfig {
     pub fail_open: bool,
     /// 0 turns the age check off.
     pub min_age_hours: u64,
+    /// Allowing a held package lets the rest through for this long. 0 turns that off.
+    pub allow_new_minutes: u64,
     pub denylist: DenylistSource,
     /// Packages exempt from the age check, by ecosystem: `{"npm": [{"name": "left-pad"}]}`.
     pub allow: HashMap<String, Vec<PackageEntry>>,
@@ -57,6 +59,7 @@ impl Default for FirewallConfig {
             port: NonZeroU16::new(DEFAULT_PORT).unwrap(),
             fail_open: true,
             min_age_hours: 24,
+            allow_new_minutes: 5,
             denylist: DenylistSource::default(),
             allow: HashMap::new(),
             block: HashMap::new(),

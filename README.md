@@ -86,6 +86,7 @@ Settings are in a `config.json`:
 | Key | Default | |
 |---|---|---|
 | `min_age_hours` | `24` | How long new versions are held back. `0` turns this off. |
+| `allow_new_minutes` | `5` | After you allow a held package, how long the rest are let through: from the same process on macOS, from any elsewhere. `0` turns this off. |
 | `allow` | none | Packages exempt from the hold, by ecosystem (`npm`, `pypi`, `cargo`, `gem`, `go`). Omit `version` for every version. Known malware is still blocked. |
 | `block` | none | Packages always blocked, even if allowed, in the same form. An optional `reason` is shown with the block. |
 | `registries` | none | Mirrors, by the registry they copy (`npm`, `pypi`, `gem`, `go`, `cargo/index`). Both modes screen every mirror listed; command-prefix mode also downloads from the first one. |
