@@ -7,9 +7,10 @@ use rama::http::service::client::HttpClientExt;
 use rama::http::{BodyExtractExt, StatusCode};
 use rama::rt::blocking::Runtime;
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 use tracing::{info, warn};
@@ -74,6 +75,39 @@ pub fn blocked(eco: &str, pkg: &Package, filter: &str, reason: &str) {
     });
 }
 
+/// A browser sign-in that Strix is waiting for someone to approve.
+#[derive(Deserialize)]
+pub struct SignIn {
+    device_code: String,
+    /// The page to open for the user.
+    pub verification_uri_complete: String,
+    interval: u64,
+    expires_in: u64,
+}
+
+pub async fn sign_in(api_url: &str) -> Result<SignIn, String> {
+    let reply = post_unsigned(api_url, "cli/login", "{}".into()).await?;
+    serde_json::from_value(reply).map_err(|e| format!("Strix did not start a sign-in: {e}"))
+}
+
+/// Waits for the approval; the key can only read firewall settings and report blocks.
+pub async fn signed_in_key(api_url: &str, sign_in: SignIn) -> Result<String, String> {
+    let body =
+        json!({ "device_code": sign_in.device_code, "scope_profile": "firewall" }).to_string();
+    let deadline = Instant::now() + Duration::from_secs(sign_in.expires_in);
+    while Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_secs(sign_in.interval)).await;
+        let reply = post_unsigned(api_url, "cli/login/poll", body.clone()).await?;
+        if let Some(key) = reply["api_token"].as_str() {
+            return Ok(key.to_owned());
+        }
+        if !matches!(reply["error"].as_str(), Some("authorization_pending" | "slow_down")) {
+            return Err(reply["detail"].as_str().unwrap_or("Strix refused the sign-in").to_owned());
+        }
+    }
+    Err("nobody approved the sign-in in time".into())
+}
+
 async fn get<T: DeserializeOwned>(api_url: &str, key: &str, path: &str) -> Result<T, String> {
     let url = format!("{}/{path}", api_url.trim_end_matches('/'));
     let client = EasyHttpWebClient::default();
@@ -107,4 +141,21 @@ async fn post(api_url: &str, key: &str, path: &str, body: String) -> Result<(), 
         return Err(format!("{url} replied {}", response.status()));
     }
     Ok(())
+}
+
+/// Sign-in has no key yet, and a pending approval is a 400 with a JSON body.
+async fn post_unsigned(api_url: &str, path: &str, body: String) -> Result<Value, String> {
+    let url = format!("{}/{path}", api_url.trim_end_matches('/'));
+    let client = EasyHttpWebClient::default();
+    let request = client
+        .post(&url)
+        .header(USER_AGENT, AGENT)
+        .header(CONTENT_TYPE, "application/json")
+        .body(body);
+    let response = tokio::time::timeout(TIMEOUT, request.send())
+        .await
+        .map_err(|_| format!("{url} timed out"))?
+        .map_err(|e| e.to_string())?;
+    let text = response.try_into_string().await.map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| format!("{url} sent unreadable JSON: {e}"))
 }

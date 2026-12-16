@@ -31,14 +31,12 @@ enum FirewallError: Error, LocalizedError {
     case screeningDidNotStart(NEVPNStatus)
     case extensionStopped(String)
     case extensionRefused(String)
-    case signInFailed(String)
 
     var errorDescription: String? {
         switch self {
         case .extensionUnavailable: return "The extension is not running"
         case let .screeningDidNotStart(status): return "Screening did not start (\(status.label))"
         case let .extensionRefused(reply): return "The extension replied \(reply)"
-        case let .signInFailed(reason): return reason
         case let .extensionStopped(reason):
             return "The extension stopped: \(reason). Its log: log show --last 5m --predicate 'subsystem BEGINSWITH \"\(FirewallIDs.appBundleID)\"'"
         }
@@ -249,8 +247,16 @@ final class FirewallModel: NSObject, ObservableObject {
     func signIn() async {
         guard AdminAuthorization.confirm() else { return }
         do {
-            let token = try await StrixLogin.token(api: providerMessage("api-url"))
-            let reply = try await providerMessage("api-key \(token)")
+            var reply = try await providerMessage("sign-in")
+            guard reply.hasPrefix("https://"), let page = URL(string: reply) else {
+                throw FirewallError.extensionRefused(reply)
+            }
+            NSWorkspace.shared.open(page)
+            reply = "pending"
+            while reply == "pending" {
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+                reply = try await providerMessage("signed-in")
+            }
             guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
             log("Signed in to Strix")
             await restart()
