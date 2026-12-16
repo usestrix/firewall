@@ -9,7 +9,7 @@ use rama::rt::blocking::Runtime;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -18,7 +18,7 @@ use tracing::{info, warn};
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The API URL and key that blocks are reported to.
-static REPORT_TO: OnceLock<(String, String)> = OnceLock::new();
+static REPORT_TO: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 /// The organization's settings layer over the config file's; a `null` keeps the file's value.
 /// Fetched once, so a change applies on restart.
@@ -50,14 +50,12 @@ pub fn with_settings(config: FirewallConfig) -> FirewallConfig {
 
 /// Blocks are reported only with an `api_key`.
 pub fn report_to(config: &FirewallConfig) {
-    if let Some(key) = &config.api_key {
-        REPORT_TO.set((config.api_url.clone(), key.clone())).ok();
-    }
+    *REPORT_TO.lock().unwrap() = config.api_key.clone().map(|key| (config.api_url.clone(), key));
 }
 
 /// Tells the Strix app, so the organization's admins see what was blocked.
 pub fn blocked(eco: &str, pkg: &Package, filter: &str, reason: &str) {
-    let Some((api_url, key)) = REPORT_TO.get() else { return };
+    let Some((api_url, key)) = REPORT_TO.lock().unwrap().clone() else { return };
     let occurred_at = OffsetDateTime::now_utc().format(&Rfc3339).ok();
     let event = json!({
         "ecosystem": eco,
@@ -69,7 +67,7 @@ pub fn blocked(eco: &str, pkg: &Package, filter: &str, reason: &str) {
     });
     let body = json!({ "events": [event] }).to_string();
     tokio::spawn(async move {
-        if let Err(error) = post(api_url, key, "firewall/events", body).await {
+        if let Err(error) = post(&api_url, &key, "firewall/events", body).await {
             warn!(%error, "could not report a block to the Strix app");
         }
     });
