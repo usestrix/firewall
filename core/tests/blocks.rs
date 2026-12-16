@@ -12,7 +12,8 @@ async fn allowing_once_releases_the_held_download() {
     assert!(!block("npm", &pkg, "age", "is new", Some(7)).await, "held while nothing was asking");
     answer(&firewall, config, "blocks");
 
-    let held = tokio::spawn(async move { block("npm", &pkg, "age", "is new", Some(7)).await });
+    let same = pkg.clone();
+    let held = tokio::spawn(async move { block("npm", &same, "age", "is new", Some(7)).await });
     let id = loop {
         let blocks: serde_json::Value =
             serde_json::from_str(&answer(&firewall, config, "blocks")).unwrap();
@@ -21,7 +22,12 @@ async fn allowing_once_releases_the_held_download() {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     };
+    let other = pkg.clone();
+    let other = tokio::spawn(async move { block("npm", &other, "age", "is new", Some(8)).await });
+    tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(answer(&firewall, config, &format!("allow-once {id}")), "ok");
+    let other = tokio::time::timeout(Duration::from_millis(100), other).await;
+    assert!(other.is_err(), "another process's download of it stays held");
     assert!(held.await.unwrap(), "the waiting download goes through");
     assert!(
         firewall.age_check_lifted("npm", |p| p.name == "left-pad"),

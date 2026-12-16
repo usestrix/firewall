@@ -101,6 +101,7 @@ fn record(
             && held.eco == eco
             && held.name == pkg.name
             && held.version == pkg.version
+            && held.pid == pid
     });
     if let (true, Some((_, wake))) = (holds, waiting) {
         return Some(wake.subscribe());

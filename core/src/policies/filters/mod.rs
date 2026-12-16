@@ -51,6 +51,12 @@ pub async fn consult(
         }
         match filter.check(registry, pkg).await {
             Verdict::Allow => continue,
+            // An age hold can be allowed, so it must not stand in for a check that could not finish.
+            Verdict::Deny(_)
+                if filter.name() == "age" && unsure.is_some() && !firewall.config.fail_open =>
+            {
+                break
+            }
             Verdict::Deny(reason) => return Some((filter.name(), Verdict::Deny(reason))),
             unknown if unsure.is_none() => unsure = Some((filter.name(), unknown)),
             _ => continue,
