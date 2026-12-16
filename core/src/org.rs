@@ -81,6 +81,8 @@ pub struct SignIn {
     device_code: String,
     /// The page to open for the user.
     pub verification_uri_complete: String,
+    /// Shown to the user, who confirms the same code on that page.
+    pub user_code: String,
     interval: u64,
     expires_in: u64,
 }

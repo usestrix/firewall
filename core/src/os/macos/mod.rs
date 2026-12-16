@@ -134,13 +134,13 @@ fn handler(exec: Executor) -> Result<Handler, BoxError> {
     Ok(Handler { ca, hosts, firewall, service })
 }
 
-/// Replies with the page to open; the approval is awaited in the background.
+/// Replies with the page to open and the code to show; the approval is awaited in the background.
 async fn sign_in(api_url: String) -> String {
     let sign_in = match org::sign_in(&api_url).await {
         Ok(sign_in) => sign_in,
         Err(error) => return format!("error: {error}"),
     };
-    let page = sign_in.verification_uri_complete.clone();
+    let page = format!("{} {}", sign_in.verification_uri_complete, sign_in.user_code);
     *SIGNED_IN.lock().unwrap() = "pending".to_owned();
     tokio::spawn(async move {
         let outcome = match org::signed_in_key(&api_url, sign_in).await {
