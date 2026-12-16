@@ -38,6 +38,11 @@ struct MenuBarView: View {
         }
         .disabled(!model.screening)
 
+        Button("Strix API Key…") {
+            Task { await model.setAPIKey() }
+        }
+        .disabled(model.busy || !model.screening)
+
         if !model.blocked.isEmpty {
             Divider()
             ForEach(model.blocked) { package in

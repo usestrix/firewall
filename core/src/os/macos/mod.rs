@@ -4,7 +4,7 @@ mod uninstall;
 
 pub use uninstall::uninstall;
 
-use crate::config::FirewallConfig;
+use crate::config::{self, FirewallConfig};
 use crate::Firewall;
 use crate::{blocks, mitm, telemetry};
 use rama::bytes::Bytes;
@@ -63,7 +63,11 @@ impl TransparentProxyHandler for Handler {
         let message = String::from_utf8_lossy(&message).into_owned();
         Some(Bytes::from(match message.as_str() {
             "ca" => self.ca.pem.clone(),
-            other => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
+            "api-key" => self.firewall.config.api_key.is_some().to_string(),
+            other => match other.strip_prefix("api-key ") {
+                Some(key) => save_api_key(key),
+                None => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
+            },
         }))
     }
 
@@ -124,6 +128,17 @@ fn handler(exec: Executor) -> Result<Handler, BoxError> {
     let ca = Arc::new(ca.inspect_err(|_| telemetry::error("ca"))?);
     let service = mitm::mitm_service(firewall.clone(), &ca, signer, None, exec);
     Ok(Handler { ca, hosts, firewall, service })
+}
+
+/// Applies at the next restart.
+fn save_api_key(key: &str) -> String {
+    let saved = config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key).and_then(|()| {
+        std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
+    });
+    match saved {
+        Ok(()) => "ok".to_owned(),
+        Err(error) => format!("error: {error}"),
+    }
 }
 
 /// stderr is invisible in a system extension, so events go to the unified log:

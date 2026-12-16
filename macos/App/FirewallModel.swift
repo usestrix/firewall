@@ -243,6 +243,20 @@ final class FirewallModel: NSObject, ObservableObject {
         }
     }
 
+    /// The key picks the organization whose settings apply to every user, so saving it takes an admin.
+    func setAPIKey() async {
+        let replacing = (try? await providerMessage("api-key")) == "true"
+        guard let key = APIKeyPrompt.ask(replacing: replacing), AdminAuthorization.confirm() else { return }
+        do {
+            let reply = try await providerMessage("api-key \(key)")
+            guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
+            log("Saved the Strix API key")
+            await restart()
+        } catch {
+            log("Could not save the Strix API key: \(error.localizedDescription)")
+        }
+    }
+
     /// The extension cannot message the app, so the app asks it for blocks.
     private func watchBlocks() async {
         while true {
