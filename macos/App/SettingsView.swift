@@ -46,7 +46,7 @@ struct SettingsView: View {
                     Toggle("Allow installs when a check fails", isOn: settings.fail_open)
                         .disabled(managed.contains("fail_open"))
                 }
-                Section("Reporting") {
+                Section("My Strix Org") {
                     LabeledContent(signedIn ? "Signed in" : "Not signed in") {
                         Button(signedIn ? "Sign in again" : "Sign in with Strix") {
                             Task {
@@ -56,7 +56,7 @@ struct SettingsView: View {
                         }
                         .disabled(model.busy)
                     }
-                    Picker("Report to", selection: $selfHosted) {
+                    Picker("Server", selection: $selfHosted) {
                         Text("Strix").tag(false)
                         Text("Custom").tag(true)
                     }
