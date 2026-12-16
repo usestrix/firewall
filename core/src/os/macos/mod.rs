@@ -161,7 +161,8 @@ async fn sign_in(api_url: String) -> String {
 fn settings(running: &FirewallConfig) -> std::io::Result<String> {
     let config = load_config()?;
     let mut settings = config.settings();
-    let managed = org::managed();
+    let mut managed = org::managed();
+    managed.retain(|key| settings.contains_key(key));
     for (key, value) in running.settings() {
         if managed.contains(&key) {
             settings.insert(key, value);
