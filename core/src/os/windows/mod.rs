@@ -45,6 +45,11 @@ pub fn system_config() -> Option<PathBuf> {
     Some(config_file())
 }
 
+/// Only SYSTEM and admins read it, where users read the rest of the folder, so it holds the API key.
+fn private_config_file() -> PathBuf {
+    data_dir().join("service.json")
+}
+
 /// In the folder Windows reads it from, normally %SystemRoot%\System32\drivers\etc.
 fn hosts_file() -> PathBuf {
     let key = r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters";
