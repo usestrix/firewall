@@ -71,7 +71,7 @@ impl TransparentProxyHandler for Handler {
                 .await
                 .unwrap_or_else(|error| format!("error: {error}")),
             "signed-in" => SIGNED_IN.lock().unwrap().clone(),
-            "settings" => reply(load_config().map(|config| config.settings())),
+            "settings" => reply(settings(&self.firewall.config)),
             new if new.starts_with("settings ") => {
                 reply(save_settings(&self.firewall.config.api_url, &new[9..]))
             }
@@ -155,9 +155,21 @@ async fn sign_in(api_url: String) -> String {
     page
 }
 
+/// The config files' settings, but the running ones where the organization set them.
+fn settings(running: &FirewallConfig) -> std::io::Result<String> {
+    let mut settings = load_config()?.settings();
+    let managed = org::managed();
+    for (key, value) in running.settings() {
+        if managed.contains(&key) {
+            settings.insert(key, value);
+        }
+    }
+    Ok(serde_json::json!({ "settings": settings, "managed": managed }).to_string())
+}
+
 /// Applies at the next restart. A new server needs a new sign-in, so the old key goes.
 fn save_settings(api_url: &str, settings: &str) -> std::io::Result<String> {
-    config::set_settings(CONFIG_FILE.as_ref(), settings)?;
+    config::set_settings(CONFIG_FILE.as_ref(), settings, &org::managed())?;
     if load_config()?.api_url == api_url {
         return Ok("ok".to_owned());
     }

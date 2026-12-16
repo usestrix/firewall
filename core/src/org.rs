@@ -20,6 +20,13 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// The API URL and key that blocks are reported to.
 static REPORT_TO: Mutex<Option<(String, String)>> = Mutex::new(None);
 
+/// The settings the organization set, which the settings window cannot change.
+static MANAGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub fn managed() -> Vec<String> {
+    MANAGED.lock().unwrap().clone()
+}
+
 /// The organization's settings layer over the config file's; a `null` keeps the file's value.
 /// Fetched once, so a change applies on restart.
 pub fn with_settings(config: FirewallConfig) -> FirewallConfig {
@@ -34,7 +41,10 @@ pub fn with_settings(config: FirewallConfig) -> FirewallConfig {
     });
     let merged = fetched.and_then(|mut settings| {
         settings.retain(|_, value| !value.is_null());
-        config.with_layer(settings)
+        let managed = settings.keys().cloned().collect();
+        let merged = config.with_layer(settings)?;
+        *MANAGED.lock().unwrap() = managed;
+        Ok(merged)
     });
     match merged {
         Ok(merged) => {

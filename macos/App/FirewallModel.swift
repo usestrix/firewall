@@ -249,9 +249,9 @@ final class FirewallModel: NSObject, ObservableObject {
         await startSignIn()
     }
 
-    func settings() async -> FirewallSettings? {
+    func settings() async -> ShownSettings? {
         guard let reply = try? await providerMessage("settings") else { return nil }
-        return try? JSONDecoder().decode(FirewallSettings.self, from: Data(reply.utf8))
+        return try? JSONDecoder().decode(ShownSettings.self, from: Data(reply.utf8))
     }
 
     /// The settings apply to every user of the Mac, so saving them takes an admin.

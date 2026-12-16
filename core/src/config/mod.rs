@@ -126,12 +126,13 @@ impl FirewallConfig {
         Ok(config)
     }
 
-    /// What the settings window edits, as JSON.
-    pub fn settings(&self) -> String {
-        let mut settings = serde_json::to_value(self).expect("a config serializes");
-        let all = settings.as_object_mut().expect("a config is an object");
-        all.retain(|key, _| SETTINGS.contains(&key.as_str()));
-        settings.to_string()
+    /// What the settings window edits.
+    pub fn settings(&self) -> Map<String, Value> {
+        let Ok(Value::Object(mut settings)) = serde_json::to_value(self) else {
+            unreachable!("a config serializes to an object");
+        };
+        settings.retain(|key, _| SETTINGS.contains(&key.as_str()));
+        settings
     }
 
     pub fn local_url(&self, path: &str) -> String {
@@ -183,7 +184,8 @@ pub fn set_api_key(path: &Path, key: &str) -> std::io::Result<()> {
 }
 
 /// Sets what the settings window edits, from its JSON, leaving the rest of the file as written.
-pub fn set_settings(path: &Path, settings: &str) -> std::io::Result<()> {
+/// `managed` settings are the organization's, so they are left alone too.
+pub fn set_settings(path: &Path, settings: &str, managed: &[String]) -> std::io::Result<()> {
     edit(path, |config| {
         let settings: Map<String, Value> =
             serde_json::from_str(settings).map_err(|e| e.to_string())?;
@@ -191,7 +193,9 @@ pub fn set_settings(path: &Path, settings: &str) -> std::io::Result<()> {
             if !SETTINGS.contains(&key.as_str()) {
                 return Err(format!("{key} is not a setting"));
             }
-            config[key] = value;
+            if !managed.contains(&key) {
+                config[key] = value;
+            }
         }
         let edited = FirewallConfig::deserialize(&*config).map_err(|e| e.to_string())?;
         // The API key is sent there.
