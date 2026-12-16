@@ -78,25 +78,6 @@ enum BlockAlert {
     }
 }
 
-@MainActor
-enum APIKeyPrompt {
-    static func ask(replacing: Bool) -> String? {
-        let alert = NSAlert()
-        alert.messageText = "Strix API key"
-        alert.informativeText = "Applies your organization's settings from the Strix app and reports blocked installs to it."
-            + (replacing ? "\n\nThis replaces the key already saved." : "")
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return key.isEmpty ? nil : key
-    }
-}
-
 enum AdminAuthorization {
     /// The allowlist applies to every user of the Mac, so changing it takes an admin, as `sudo` would.
     static func confirm() -> Bool {

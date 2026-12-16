@@ -63,7 +63,7 @@ impl TransparentProxyHandler for Handler {
         let message = String::from_utf8_lossy(&message).into_owned();
         Some(Bytes::from(match message.as_str() {
             "ca" => self.ca.pem.clone(),
-            "api-key" => self.firewall.config.api_key.is_some().to_string(),
+            "api-url" => self.firewall.config.api_url.clone(),
             other => match other.strip_prefix("api-key ") {
                 Some(key) => save_api_key(key),
                 None => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),

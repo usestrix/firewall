@@ -31,12 +31,14 @@ enum FirewallError: Error, LocalizedError {
     case screeningDidNotStart(NEVPNStatus)
     case extensionStopped(String)
     case extensionRefused(String)
+    case signInFailed(String)
 
     var errorDescription: String? {
         switch self {
         case .extensionUnavailable: return "The extension is not running"
         case let .screeningDidNotStart(status): return "Screening did not start (\(status.label))"
         case let .extensionRefused(reply): return "The extension replied \(reply)"
+        case let .signInFailed(reason): return reason
         case let .extensionStopped(reason):
             return "The extension stopped: \(reason). Its log: log show --last 5m --predicate 'subsystem BEGINSWITH \"\(FirewallIDs.appBundleID)\"'"
         }
@@ -244,16 +246,16 @@ final class FirewallModel: NSObject, ObservableObject {
     }
 
     /// The key picks the organization whose settings apply to every user, so saving it takes an admin.
-    func setAPIKey() async {
-        let replacing = (try? await providerMessage("api-key")) == "true"
-        guard let key = APIKeyPrompt.ask(replacing: replacing), AdminAuthorization.confirm() else { return }
+    func signIn() async {
+        guard AdminAuthorization.confirm() else { return }
         do {
-            let reply = try await providerMessage("api-key \(key)")
+            let token = try await StrixLogin.token(api: providerMessage("api-url"))
+            let reply = try await providerMessage("api-key \(token)")
             guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
-            log("Saved the Strix API key")
+            log("Signed in to Strix")
             await restart()
         } catch {
-            log("Could not save the Strix API key: \(error.localizedDescription)")
+            log("Could not sign in to Strix: \(error.localizedDescription)")
         }
     }
 
