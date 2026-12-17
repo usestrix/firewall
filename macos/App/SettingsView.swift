@@ -42,7 +42,7 @@ struct SettingsView: View {
                         number(settings.min_age_hours, unit: "hours")
                     }
                     .disabled(managed.contains("min_age_hours"))
-                    LabeledContent("After you allow new packages, allow others for") {
+                    LabeledContent("After you allow a new package, allow others for") {
                         number(settings.allow_window_minutes, unit: "minutes")
                     }
                     .disabled(managed.contains("allow_window_minutes"))

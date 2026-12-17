@@ -39,8 +39,11 @@ pub fn with_settings(config: FirewallConfig) -> FirewallConfig {
                 let settings: Map<String, Value> =
                     get(&config.api_url, key, "firewall/settings").await?;
                 // A Strix app from before this page keeps the name saved at sign-in.
-                let organization: Option<Value> =
-                    get(&config.api_url, key, "firewall/organization").await.ok();
+                let organization: Result<Value, _> =
+                    get(&config.api_url, key, "firewall/organization").await;
+                let organization = organization
+                    .inspect_err(|error| warn!(%error, "the organization's name is unavailable"))
+                    .ok();
                 Ok::<_, String>((settings, organization))
             })
         };
