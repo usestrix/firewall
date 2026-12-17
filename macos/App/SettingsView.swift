@@ -50,10 +50,10 @@ struct SettingsView: View {
                         .disabled(managed.contains("fail_open"))
                 }
                 Section("Reporting") {
-                    LabeledContent("Reporting to") {
-                        HStack {
-                            Text(signedIn ? organization ?? "Signed in" : "No one").foregroundStyle(.secondary)
-                            if signedIn {
+                    if signedIn {
+                        LabeledContent("Reporting to") {
+                            HStack {
+                                Text(organization ?? "Signed in").foregroundStyle(.secondary)
                                 Button("Sign Out") {
                                     Task {
                                         await model.signOut()
@@ -63,8 +63,7 @@ struct SettingsView: View {
                                 .disabled(model.busy)
                             }
                         }
-                    }
-                    if !signedIn {
+                    } else {
                         Picker("Sign in to", selection: $selfHosted) {
                             Text("Strix").tag(false)
                             Text("On-prem URL").tag(true)
