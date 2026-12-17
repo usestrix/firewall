@@ -39,8 +39,11 @@ const CONFIG_FILE: &str = "/Library/Application Support/Firewall/config.json";
 /// Only root reads it, where everyone reads the rest of the folder, so it holds the API key.
 const PRIVATE_CONFIG_FILE: &str = "/Library/Application Support/Firewall/service.json";
 
-/// How the last sign-in ended: `pending`, `ok` or `error: ...`.
+/// How the last sign-in ended: `pending`, `choose [organizations]`, `ok` or `error: ...`.
 static SIGNED_IN: Mutex<String> = Mutex::new(String::new());
+
+/// The sign-in that `choose` finishes.
+static APPROVAL: Mutex<Option<org::Approval>> = Mutex::new(None);
 
 #[derive(Clone)]
 struct Handler {
@@ -75,6 +78,12 @@ impl TransparentProxyHandler for Handler {
                     .unwrap_or_else(|error| format!("error: {error}"))
             }
             "signed-in" => SIGNED_IN.lock().unwrap().clone(),
+            new if new.starts_with("choose ") => {
+                let api_url = self.firewall.config.api_url.clone();
+                tokio::spawn(choose(api_url, new[7..].to_owned()))
+                    .await
+                    .unwrap_or_else(|error| format!("error: {error}"))
+            }
             "settings" => settings(&self.firewall.config),
             new if new.starts_with("settings ") => {
                 save_settings(&self.firewall.config.api_url, &new[9..])
@@ -155,13 +164,27 @@ async fn sign_in(api_url: String, device_id: String, device_name: String) -> Str
     let page = format!("{} {}", sign_in.verification_uri_complete, sign_in.user_code);
     *SIGNED_IN.lock().unwrap() = "pending".to_owned();
     tokio::spawn(async move {
-        let outcome = match org::signed_in_key(&api_url, sign_in, &device_id, &device_name).await {
-            Ok(key) => save_api_key(&key),
+        let outcome = match org::approval(&api_url, sign_in, &device_id, &device_name).await {
+            Ok(approval) => {
+                let organizations = serde_json::json!(approval.organizations);
+                *APPROVAL.lock().unwrap() = Some(approval);
+                format!("choose {organizations}")
+            }
             Err(error) => format!("error: {error}"),
         };
         *SIGNED_IN.lock().unwrap() = outcome;
     });
     page
+}
+
+async fn choose(api_url: String, organization: String) -> String {
+    let Some(approval) = APPROVAL.lock().unwrap().take() else {
+        return "error: no sign-in is waiting".to_owned();
+    };
+    match org::key(&api_url, &approval, &organization).await {
+        Ok(key) => save_api_key(&key),
+        Err(error) => format!("error: {error}"),
+    }
 }
 
 /// The running settings, as a save restarts the firewall.
