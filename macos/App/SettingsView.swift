@@ -51,7 +51,18 @@ struct SettingsView: View {
                 }
                 Section("Reporting") {
                     LabeledContent("Reporting to") {
-                        Text(signedIn ? organization ?? "Signed in" : "No one").foregroundStyle(.secondary)
+                        HStack {
+                            Text(signedIn ? organization ?? "Signed in" : "No one").foregroundStyle(.secondary)
+                            if signedIn {
+                                Button("Sign Out") {
+                                    Task {
+                                        await model.signOut()
+                                        await load()
+                                    }
+                                }
+                                .disabled(model.busy)
+                            }
+                        }
                     }
                     Picker("Sign in to", selection: $selfHosted) {
                         Text("Strix").tag(false)

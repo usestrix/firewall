@@ -76,6 +76,10 @@ impl TransparentProxyHandler for Handler {
                 save_settings(&self.firewall.config.api_url, &new[9..])
                     .unwrap_or_else(|error| format!("error: {error}"))
             }
+            "sign-out" => match sign_out() {
+                Ok(()) => "ok".to_owned(),
+                Err(error) => format!("error: {error}"),
+            },
             other => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
         }))
     }
@@ -176,9 +180,14 @@ fn save_settings(api_url: &str, settings: &str) -> std::io::Result<String> {
     if load_config()?.api_url == api_url {
         return Ok("ok".to_owned());
     }
-    config::clear_api_key(PRIVATE_CONFIG_FILE.as_ref())?;
-    std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))?;
+    sign_out()?;
     Ok("sign-in".to_owned())
+}
+
+/// Applies at the next restart.
+fn sign_out() -> std::io::Result<()> {
+    config::clear_api_key(PRIVATE_CONFIG_FILE.as_ref())?;
+    std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
 }
 
 /// Applies at the next restart.

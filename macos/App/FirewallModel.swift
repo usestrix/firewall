@@ -270,6 +270,18 @@ final class FirewallModel: NSObject, ObservableObject {
         }
     }
 
+    func signOut() async {
+        guard AdminAuthorization.confirm() else { return }
+        do {
+            let reply = try await providerMessage("sign-out")
+            guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
+            log("Signed out")
+            await restart()
+        } catch {
+            log("Could not sign out: \(error.localizedDescription)")
+        }
+    }
+
     private func startSignIn() async {
         do {
             var reply = try await providerMessage("sign-in")
