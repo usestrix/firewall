@@ -56,6 +56,8 @@ final class FirewallModel: NSObject, ObservableObject {
     @Published private(set) var screening = false
     @Published private(set) var blocked: [BlockedPackage] = []
     @Published private(set) var update: String?
+    /// The code the browser asks the user to confirm, while a sign-in waits.
+    @Published private(set) var signInCode: String?
 
     private let logger = Logger(subsystem: FirewallIDs.appBundleID, category: "installer")
     private var pendingRequest: (request: OSSystemExtensionRequest, continuation: CheckedContinuation<Void, Error>)?
@@ -243,12 +245,6 @@ final class FirewallModel: NSObject, ObservableObject {
         }
     }
 
-    /// The key picks the organization whose settings apply to every user, so saving it takes an admin.
-    func signIn() async {
-        guard AdminAuthorization.confirm() else { return }
-        await startSignIn()
-    }
-
     func settings() async -> ShownSettings? {
         guard let reply = try? await providerMessage("settings") else { return nil }
         return try? JSONDecoder().decode(ShownSettings.self, from: Data(reply.utf8))
@@ -283,19 +279,14 @@ final class FirewallModel: NSObject, ObservableObject {
     }
 
     private func startSignIn() async {
+        defer { signInCode = nil }
         do {
             var reply = try await providerMessage("sign-in")
             let parts = reply.split(separator: " ")
             guard reply.hasPrefix("https://"), parts.count == 2, let page = URL(string: String(parts[0])) else {
                 throw FirewallError.extensionRefused(reply)
             }
-            let alert = NSAlert()
-            alert.messageText = "Sign in with Strix"
-            alert.informativeText = "Your browser will ask you to confirm this code:\n\n\(parts[1])"
-            alert.addButton(withTitle: "Continue")
-            alert.addButton(withTitle: "Cancel")
-            NSApp.activate(ignoringOtherApps: true)
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            signInCode = String(parts[1])
             NSWorkspace.shared.open(page)
             reply = "pending"
             while reply == "pending" {

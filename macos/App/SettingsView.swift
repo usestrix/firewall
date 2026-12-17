@@ -84,6 +84,11 @@ struct SettingsView: View {
                         if selfHosted {
                             TextField("URL", text: settings.api_url, prompt: Text(Self.cloud))
                         }
+                        if let code = model.signInCode {
+                            LabeledContent("Confirm this code in your browser") {
+                                Text(code).monospaced().textSelection(.enabled)
+                            }
+                        }
                     }
                     Toggle("Share anonymous telemetry", isOn: settings.telemetry)
                         .disabled(managed.contains("telemetry"))

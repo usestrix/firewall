@@ -43,11 +43,6 @@ struct MenuBarView: View {
         }
         .disabled(!model.screening)
 
-        Button("Sign in with Strix") {
-            Task { await model.signIn() }
-        }
-        .disabled(model.busy || !model.screening)
-
         if !model.blocked.isEmpty {
             Divider()
             ForEach(model.blocked) { package in
