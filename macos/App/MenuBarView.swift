@@ -24,9 +24,9 @@ struct MenuBarView: View {
         }
 
         if model.screening {
-            Button("Settings…") {
-                NSApplication.shared.activate(ignoringOtherApps: true)
-                openWindow(id: SettingsView.id)
+            Button("Settings…", action: openSettings)
+            if !model.signedIn {
+                Button("Sign In…", action: openSettings)
             }
         }
 
@@ -67,5 +67,10 @@ struct MenuBarView: View {
                 }
             }
         }
+    }
+
+    private func openSettings() {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        openWindow(id: SettingsView.id)
     }
 }

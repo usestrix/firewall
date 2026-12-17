@@ -58,6 +58,7 @@ final class FirewallModel: NSObject, ObservableObject {
     @Published private(set) var update: String?
     /// The code the browser asks the user to confirm, while a sign-in waits.
     @Published private(set) var signInCode: String?
+    @Published private(set) var signedIn = false
 
     private let logger = Logger(subsystem: FirewallIDs.appBundleID, category: "installer")
     private var pendingRequest: (request: OSSystemExtensionRequest, continuation: CheckedContinuation<Void, Error>)?
@@ -73,7 +74,11 @@ final class FirewallModel: NSObject, ObservableObject {
         ) { [weak self] note in
             guard let connection = note.object as? NEVPNConnection else { return }
             let running = connection.status == .connected
-            Task { @MainActor in self?.screening = running }
+            Task { @MainActor in
+                self?.screening = running
+                // Signing in or out restarts the extension.
+                if running { _ = await self?.settings() }
+            }
         }
         if CommandLine.arguments.contains("--install") {
             Task { await install() }
@@ -96,6 +101,7 @@ final class FirewallModel: NSObject, ObservableObject {
             }
             screening = manager.connection.status == .connected
         }
+        _ = await settings()
         if let pem = try? await providerMessage("ca"), let certificate = try? TrustStore.certificate(pem: pem),
            TrustStore.isTrusted(certificate) {
             trustStep = .done(TrustStore.fingerprint(certificate))
@@ -246,8 +252,10 @@ final class FirewallModel: NSObject, ObservableObject {
     }
 
     func settings() async -> ShownSettings? {
-        guard let reply = try? await providerMessage("settings") else { return nil }
-        return try? JSONDecoder().decode(ShownSettings.self, from: Data(reply.utf8))
+        guard let reply = try? await providerMessage("settings"),
+              let shown = try? JSONDecoder().decode(ShownSettings.self, from: Data(reply.utf8)) else { return nil }
+        signedIn = shown.signed_in
+        return shown
     }
 
     /// The settings apply to every user of the Mac, so saving them takes an admin.
