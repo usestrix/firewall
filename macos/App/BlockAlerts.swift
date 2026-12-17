@@ -87,6 +87,18 @@ enum BlockAlert {
     }
 }
 
+enum SignInAlert {
+    @MainActor static func confirm() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Your Strix sign-in has expired"
+        alert.informativeText = "Blocked installs are not reported to your organization, and its settings no longer apply, until you sign in again."
+        alert.addButton(withTitle: "Sign In")
+        alert.addButton(withTitle: "Later")
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+}
+
 enum AdminAuthorization {
     /// The allowlist applies to every user of the Mac, so changing it takes an admin, as `sudo` would.
     static func confirm() -> Bool {

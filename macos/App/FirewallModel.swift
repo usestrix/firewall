@@ -87,6 +87,7 @@ final class FirewallModel: NSObject, ObservableObject {
         }
         Task { await watchBlocks() }
         Task { await watchUpdates() }
+        Task { await watchSignIn() }
     }
 
     // MARK: - Flows
@@ -285,6 +286,17 @@ final class FirewallModel: NSObject, ObservableObject {
             await restart()
         } catch {
             log("Could not sign out: \(error.localizedDescription)")
+        }
+    }
+
+    /// Asks once for each expiry; Settings keeps offering the sign-in.
+    private func watchSignIn() async {
+        var asked = false
+        while true {
+            let expired = screening ? await settings()?.expired ?? false : false
+            if expired && !asked && SignInAlert.confirm() && AdminAuthorization.confirm() { await startSignIn() }
+            asked = expired
+            try? await Task.sleep(for: .seconds(60))
         }
     }
 

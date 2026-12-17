@@ -9,6 +9,7 @@ use rama::rt::blocking::Runtime;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use time::format_description::well_known::Rfc3339;
@@ -22,6 +23,13 @@ static REPORT_TO: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 /// The organization's name, and the settings it set, which the settings window cannot change.
 static ORGANIZATION: Mutex<(Option<String>, Vec<String>)> = Mutex::new((None, Vec::new()));
+
+/// Strix refused the key on the last request, as it does once the sign-in expires.
+static EXPIRED: AtomicBool = AtomicBool::new(false);
+
+pub fn expired() -> bool {
+    EXPIRED.load(Ordering::Relaxed)
+}
 
 pub fn organization() -> (Option<String>, Vec<String>) {
     ORGANIZATION.lock().unwrap().clone()
@@ -167,6 +175,7 @@ async fn get<T: DeserializeOwned>(api_url: &str, key: &str, path: &str) -> Resul
         .await
         .map_err(|_| format!("{url} timed out"))?
         .map_err(|e| e.to_string())?;
+    EXPIRED.store(response.status() == StatusCode::UNAUTHORIZED, Ordering::Relaxed);
     if response.status() != StatusCode::OK {
         return Err(format!("{url} replied {}", response.status()));
     }
@@ -187,6 +196,7 @@ async fn post(api_url: &str, key: &str, path: &str, body: String) -> Result<(), 
         .await
         .map_err(|_| format!("{url} timed out"))?
         .map_err(|e| e.to_string())?;
+    EXPIRED.store(response.status() == StatusCode::UNAUTHORIZED, Ordering::Relaxed);
     if !response.status().is_success() {
         return Err(format!("{url} replied {}", response.status()));
     }
