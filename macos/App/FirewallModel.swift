@@ -281,7 +281,12 @@ final class FirewallModel: NSObject, ObservableObject {
     private func startSignIn() async {
         defer { signInCode = nil }
         do {
-            var reply = try await providerMessage("sign-in")
+            // Tells the organization's admins which device reported a block.
+            let defaults = UserDefaults.standard
+            let deviceID = defaults.string(forKey: "deviceID") ?? UUID().uuidString
+            defaults.set(deviceID, forKey: "deviceID")
+            let deviceName = (Host.current().localizedName ?? "Mac").prefix(80)
+            var reply = try await providerMessage("sign-in \(deviceID) \(deviceName)")
             let parts = reply.split(separator: " ")
             guard reply.hasPrefix("https://"), parts.count == 2, let page = URL(string: String(parts[0])) else {
                 throw FirewallError.extensionRefused(reply)
