@@ -189,6 +189,7 @@ pub fn set_settings(path: &Path, settings: &str, managed: &[String]) -> std::io:
     edit(path, |config| {
         let settings: Map<String, Value> =
             serde_json::from_str(settings).map_err(|e| e.to_string())?;
+        let api_url = config["api_url"].clone();
         for (key, value) in settings {
             if !SETTINGS.contains(&key.as_str()) {
                 return Err(format!("{key} is not a setting"));
@@ -198,8 +199,8 @@ pub fn set_settings(path: &Path, settings: &str, managed: &[String]) -> std::io:
             }
         }
         let edited = FirewallConfig::deserialize(&*config).map_err(|e| e.to_string())?;
-        // The API key is sent there.
-        if parse_url(&edited.api_url, &["https"]).is_none() {
+        // The API key is sent there. One already in the file was an admin's choice.
+        if config["api_url"] != api_url && parse_url(&edited.api_url, &["https"]).is_none() {
             return Err(format!("{:?} is not an https URL", edited.api_url));
         }
         check(&edited)

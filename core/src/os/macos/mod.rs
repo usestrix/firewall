@@ -184,8 +184,9 @@ fn save_settings(api_url: &str, settings: &str) -> std::io::Result<String> {
     Ok("sign-in".to_owned())
 }
 
-/// Applies at the next restart.
+/// Applies at the next restart. An admin may have put the key in either file.
 fn sign_out() -> std::io::Result<()> {
+    config::clear_api_key(CONFIG_FILE.as_ref())?;
     config::clear_api_key(PRIVATE_CONFIG_FILE.as_ref())?;
     std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
 }
