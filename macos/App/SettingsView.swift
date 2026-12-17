@@ -42,7 +42,7 @@ struct SettingsView: View {
                         number(settings.min_age_hours, unit: "hours")
                     }
                     .disabled(managed.contains("min_age_hours"))
-                    LabeledContent("After you allow one, allow others for") {
+                    LabeledContent("After you allow new packages, allow others for") {
                         number(settings.allow_window_minutes, unit: "minutes")
                     }
                     .disabled(managed.contains("allow_window_minutes"))
@@ -54,8 +54,8 @@ struct SettingsView: View {
                         Text(signedIn ? organization ?? "Signed in" : "No one").foregroundStyle(.secondary)
                     }
                     Picker("Sign in to", selection: $selfHosted) {
-                        Text("strix.ai").tag(false)
-                        Text("Custom").tag(true)
+                        Text("Strix").tag(false)
+                        Text("On-prem URL").tag(true)
                     }
                     if selfHosted {
                         TextField("URL", text: settings.api_url, prompt: Text(Self.cloud))
