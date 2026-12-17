@@ -41,8 +41,11 @@ struct SettingsView: View {
                         number(settings.min_age_hours, unit: "hours")
                     }
                     .disabled(managed.contains("min_age_hours"))
-                    LabeledContent("After you allow a new package, allow others for") {
+                    LabeledContent {
                         number(settings.allow_window_minutes, unit: "minutes")
+                    } label: {
+                        Text("After you allow a new package, allow others for")
+                        Text("0 allows only that package.")
                     }
                     .disabled(managed.contains("allow_window_minutes"))
                     Toggle("Allow installs when a check fails", isOn: settings.fail_open)
