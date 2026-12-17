@@ -64,22 +64,25 @@ struct SettingsView: View {
                             }
                         }
                     } else {
-                        Picker("Sign in to", selection: $selfHosted) {
-                            Text("Strix").tag(false)
-                            Text("On-prem URL").tag(true)
+                        LabeledContent("Sign in to") {
+                            HStack {
+                                Picker("", selection: $selfHosted) {
+                                    Text("Strix").tag(false)
+                                    Text("On-prem URL").tag(true)
+                                }
+                                .labelsHidden()
+                                .fixedSize()
+                                Button("Sign In") {
+                                    Task {
+                                        await model.save(chosen(settings.wrappedValue), signIn: true)
+                                        await load()
+                                    }
+                                }
+                                .disabled(model.busy)
+                            }
                         }
                         if selfHosted {
                             TextField("URL", text: settings.api_url, prompt: Text(Self.cloud))
-                        }
-                        HStack {
-                            Spacer()
-                            Button("Sign In") {
-                                Task {
-                                    await model.save(chosen(settings.wrappedValue), signIn: true)
-                                    await load()
-                                }
-                            }
-                            .disabled(model.busy)
                         }
                     }
                     Toggle("Share anonymous telemetry", isOn: settings.telemetry)
