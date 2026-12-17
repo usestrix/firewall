@@ -71,9 +71,10 @@ impl TransparentProxyHandler for Handler {
                 .await
                 .unwrap_or_else(|error| format!("error: {error}")),
             "signed-in" => SIGNED_IN.lock().unwrap().clone(),
-            "settings" => reply(settings(&self.firewall.config)),
+            "settings" => settings(&self.firewall.config),
             new if new.starts_with("settings ") => {
-                reply(save_settings(&self.firewall.config.api_url, &new[9..]))
+                save_settings(&self.firewall.config.api_url, &new[9..])
+                    .unwrap_or_else(|error| format!("error: {error}"))
             }
             other => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
         }))
@@ -147,9 +148,7 @@ async fn sign_in(api_url: String) -> String {
     *SIGNED_IN.lock().unwrap() = "pending".to_owned();
     tokio::spawn(async move {
         let outcome = match org::signed_in_key(&api_url, sign_in).await {
-            Ok((key, organization)) => {
-                reply(save_api_key(&key, &organization).map(|()| "ok".to_owned()))
-            }
+            Ok(key) => save_api_key(&key),
             Err(error) => format!("error: {error}"),
         };
         *SIGNED_IN.lock().unwrap() = outcome;
@@ -157,29 +156,23 @@ async fn sign_in(api_url: String) -> String {
     page
 }
 
-/// The config files' settings, but the running ones where the organization set them.
-fn settings(running: &FirewallConfig) -> std::io::Result<String> {
-    let config = load_config()?;
-    let mut settings = config.settings();
-    let mut managed = org::managed();
+/// The running settings, as a save restarts the firewall.
+fn settings(running: &FirewallConfig) -> String {
+    let settings = running.settings();
+    let (organization, mut managed) = org::organization();
     managed.retain(|key| settings.contains_key(key));
-    for (key, value) in running.settings() {
-        if managed.contains(&key) {
-            settings.insert(key, value);
-        }
-    }
-    Ok(serde_json::json!({
+    serde_json::json!({
         "settings": settings,
         "managed": managed,
-        "signed_in": config.api_key.is_some(),
-        "organization": running.organization.clone().or(config.organization),
+        "signed_in": running.api_key.is_some(),
+        "organization": organization,
     })
-    .to_string())
+    .to_string()
 }
 
 /// Applies at the next restart. A new server needs a new sign-in, so the old key goes.
 fn save_settings(api_url: &str, settings: &str) -> std::io::Result<String> {
-    config::set_settings(CONFIG_FILE.as_ref(), settings, &org::managed())?;
+    config::set_settings(CONFIG_FILE.as_ref(), settings, &org::organization().1)?;
     if load_config()?.api_url == api_url {
         return Ok("ok".to_owned());
     }
@@ -189,17 +182,18 @@ fn save_settings(api_url: &str, settings: &str) -> std::io::Result<String> {
 }
 
 /// Applies at the next restart.
-fn save_api_key(key: &str, organization: &str) -> std::io::Result<()> {
-    config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key, organization)?;
-    std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
+fn save_api_key(key: &str) -> String {
+    let saved = config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key).and_then(|()| {
+        std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
+    });
+    match saved {
+        Ok(()) => "ok".to_owned(),
+        Err(error) => format!("error: {error}"),
+    }
 }
 
 fn load_config() -> std::io::Result<FirewallConfig> {
     FirewallConfig::load_from(&[CONFIG_FILE.into(), PRIVATE_CONFIG_FILE.into()])
-}
-
-fn reply(outcome: std::io::Result<String>) -> String {
-    outcome.unwrap_or_else(|error| format!("error: {error}"))
 }
 
 /// stderr is invisible in a system extension, so events go to the unified log:

@@ -20,11 +20,11 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// The API URL and key that blocks are reported to.
 static REPORT_TO: Mutex<Option<(String, String)>> = Mutex::new(None);
 
-/// The settings the organization set, which the settings window cannot change.
-static MANAGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// The organization's name, and the settings it set, which the settings window cannot change.
+static ORGANIZATION: Mutex<(Option<String>, Vec<String>)> = Mutex::new((None, Vec::new()));
 
-pub fn managed() -> Vec<String> {
-    MANAGED.lock().unwrap().clone()
+pub fn organization() -> (Option<String>, Vec<String>) {
+    ORGANIZATION.lock().unwrap().clone()
 }
 
 /// The organization's settings layer over the config file's; a `null` keeps the file's value.
@@ -38,25 +38,21 @@ pub fn with_settings(config: FirewallConfig) -> FirewallConfig {
             runtime.block_on(async {
                 let settings: Map<String, Value> =
                     get(&config.api_url, key, "firewall/settings").await?;
-                // A Strix app from before this page keeps the name saved at sign-in.
-                let organization: Result<Value, _> =
-                    get(&config.api_url, key, "firewall/organization").await;
-                let organization = organization
+                let name = get::<Value>(&config.api_url, key, "firewall/organization")
+                    .await
                     .inspect_err(|error| warn!(%error, "the organization's name is unavailable"))
-                    .ok();
-                Ok::<_, String>((settings, organization))
+                    .ok()
+                    .and_then(|organization| Some(organization["name"].as_str()?.to_owned()));
+                Ok::<_, String>((settings, name))
             })
         };
         scope.spawn(fetch).join().unwrap_or_else(|_| Err("the fetch panicked".into()))
     });
-    let merged = fetched.and_then(|(mut settings, organization)| {
+    let merged = fetched.and_then(|(mut settings, name)| {
         settings.retain(|_, value| !value.is_null());
         let managed = settings.keys().cloned().collect();
-        let mut merged = config.with_layer(settings)?;
-        *MANAGED.lock().unwrap() = managed;
-        if let Some(name) = organization.as_ref().and_then(|o| o["name"].as_str()) {
-            merged.organization = Some(name.to_owned());
-        }
+        let merged = config.with_layer(settings)?;
+        *ORGANIZATION.lock().unwrap() = (name, managed);
         Ok(merged)
     });
     match merged {
@@ -114,16 +110,14 @@ pub async fn sign_in(api_url: &str) -> Result<SignIn, String> {
 }
 
 /// Waits for the approval; the key can only read firewall settings and report blocks.
-/// The key and its organization's name.
-pub async fn signed_in_key(api_url: &str, sign_in: SignIn) -> Result<(String, String), String> {
+pub async fn signed_in_key(api_url: &str, sign_in: SignIn) -> Result<String, String> {
     let body = json!({ "device_code": sign_in.device_code, "client": "firewall" }).to_string();
     let deadline = Instant::now() + Duration::from_secs(sign_in.expires_in);
     while Instant::now() < deadline {
         tokio::time::sleep(Duration::from_secs(sign_in.interval)).await;
         let reply = post_unsigned(api_url, "cli/login/poll", body.clone()).await?;
         if let Some(key) = reply["api_token"].as_str() {
-            let organization = reply["organization_name"].as_str().unwrap_or_default();
-            return Ok((key.to_owned(), organization.to_owned()));
+            return Ok(key.to_owned());
         }
         if !matches!(reply["error"].as_str(), Some("authorization_pending" | "slow_down")) {
             return Err(reply["detail"].as_str().unwrap_or("Strix refused the sign-in").to_owned());

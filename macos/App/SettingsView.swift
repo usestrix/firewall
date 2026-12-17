@@ -14,7 +14,7 @@ struct ShownSettings: Codable {
     /// The config keys the organization set.
     var managed: [String]
     var signed_in: Bool
-    /// Absent for a pasted key on a Strix app too old to say.
+    /// Absent when Strix did not say.
     var organization: String?
 }
 
