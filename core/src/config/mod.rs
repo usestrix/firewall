@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 
 pub const DEFAULT_PORT: u16 = 8080;
 
+const SETTINGS: [&str; 5] =
+    ["min_age_hours", "allow_window_minutes", "fail_open", "telemetry", "api_url"];
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FirewallConfig {
@@ -123,6 +126,15 @@ impl FirewallConfig {
         Ok(config)
     }
 
+    /// What the settings window edits.
+    pub fn settings(&self) -> Map<String, Value> {
+        let Ok(Value::Object(mut settings)) = serde_json::to_value(self) else {
+            unreachable!("a config serializes to an object");
+        };
+        settings.retain(|key, _| SETTINGS.contains(&key.as_str()));
+        settings
+    }
+
     pub fn local_url(&self, path: &str) -> String {
         crate::local_url(self.port.get(), path)
     }
@@ -167,6 +179,38 @@ pub fn allow(path: &Path, eco: &str, name: &str, version: &str) -> std::io::Resu
 pub fn set_api_key(path: &Path, key: &str) -> std::io::Result<()> {
     edit(path, |config| {
         config["api_key"] = key.into();
+        Ok(())
+    })
+}
+
+/// Sets what the settings window edits, from its JSON, leaving the rest of the file as written.
+/// `managed` settings are the organization's, so they are left alone too.
+pub fn set_settings(path: &Path, settings: &str, managed: &[String]) -> std::io::Result<()> {
+    edit(path, |config| {
+        let settings: Map<String, Value> =
+            serde_json::from_str(settings).map_err(|e| e.to_string())?;
+        let api_url = config["api_url"].clone();
+        for (key, value) in settings {
+            if !SETTINGS.contains(&key.as_str()) {
+                return Err(format!("{key} is not a setting"));
+            }
+            if !managed.contains(&key) {
+                config[key] = value;
+            }
+        }
+        let edited = FirewallConfig::deserialize(&*config).map_err(|e| e.to_string())?;
+        // The API key is sent there. One already in the file was an admin's choice.
+        if config["api_url"] != api_url && parse_url(&edited.api_url, &["https"]).is_none() {
+            return Err(format!("{:?} is not an https URL", edited.api_url));
+        }
+        check(&edited)
+    })
+}
+
+/// Removes `api_key` from the file, as a key is only good for the server that issued it.
+pub fn clear_api_key(path: &Path) -> std::io::Result<()> {
+    edit(path, |config| {
+        config.as_object_mut().expect("edit checked it").remove("api_key");
         Ok(())
     })
 }

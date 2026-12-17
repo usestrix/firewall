@@ -71,6 +71,15 @@ impl TransparentProxyHandler for Handler {
                 .await
                 .unwrap_or_else(|error| format!("error: {error}")),
             "signed-in" => SIGNED_IN.lock().unwrap().clone(),
+            "settings" => settings(&self.firewall.config),
+            new if new.starts_with("settings ") => {
+                save_settings(&self.firewall.config.api_url, &new[9..])
+                    .unwrap_or_else(|error| format!("error: {error}"))
+            }
+            "sign-out" => match sign_out() {
+                Ok(()) => "ok".to_owned(),
+                Err(error) => format!("error: {error}"),
+            },
             other => blocks::answer(&self.firewall, CONFIG_FILE.as_ref(), other),
         }))
     }
@@ -122,8 +131,7 @@ fn handler(exec: Executor) -> Result<Handler, BoxError> {
     // An admin may have created it readable, or moved in a user's; it is fine for it to be missing.
     let _ = std::os::unix::fs::chown(PRIVATE_CONFIG_FILE, Some(0), Some(0));
     let _ = std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600));
-    let config = FirewallConfig::load_from(&[CONFIG_FILE.into(), PRIVATE_CONFIG_FILE.into()])
-        .inspect_err(|_| telemetry::error("config"))?;
+    let config = load_config().inspect_err(|_| telemetry::error("config"))?;
     let firewall = Arc::new(Firewall::new(config));
     let hosts = firewall.hosts();
     let key = enclave::EnclaveKey::load_or_create().inspect_err(|_| telemetry::error("enclave"))?;
@@ -152,6 +160,37 @@ async fn sign_in(api_url: String) -> String {
     page
 }
 
+/// The running settings, as a save restarts the firewall.
+fn settings(running: &FirewallConfig) -> String {
+    let settings = running.settings();
+    let (organization, mut managed) = org::organization();
+    managed.retain(|key| settings.contains_key(key));
+    serde_json::json!({
+        "settings": settings,
+        "managed": managed,
+        "signed_in": running.api_key.is_some(),
+        "organization": organization,
+    })
+    .to_string()
+}
+
+/// Applies at the next restart. A new server needs a new sign-in, so the old key goes.
+fn save_settings(api_url: &str, settings: &str) -> std::io::Result<String> {
+    config::set_settings(CONFIG_FILE.as_ref(), settings, &org::organization().1)?;
+    if load_config()?.api_url == api_url {
+        return Ok("ok".to_owned());
+    }
+    sign_out()?;
+    Ok("sign-in".to_owned())
+}
+
+/// Applies at the next restart. An admin may have put the key in either file.
+fn sign_out() -> std::io::Result<()> {
+    config::clear_api_key(CONFIG_FILE.as_ref())?;
+    config::clear_api_key(PRIVATE_CONFIG_FILE.as_ref())?;
+    std::fs::set_permissions(PRIVATE_CONFIG_FILE, Permissions::from_mode(0o600))
+}
+
 /// Applies at the next restart.
 fn save_api_key(key: &str) -> String {
     let saved = config::set_api_key(PRIVATE_CONFIG_FILE.as_ref(), key).and_then(|()| {
@@ -161,6 +200,10 @@ fn save_api_key(key: &str) -> String {
         Ok(()) => "ok".to_owned(),
         Err(error) => format!("error: {error}"),
     }
+}
+
+fn load_config() -> std::io::Result<FirewallConfig> {
+    FirewallConfig::load_from(&[CONFIG_FILE.into(), PRIVATE_CONFIG_FILE.into()])
 }
 
 /// stderr is invisible in a system extension, so events go to the unified log:

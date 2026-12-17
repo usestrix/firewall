@@ -20,6 +20,13 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// The API URL and key that blocks are reported to.
 static REPORT_TO: Mutex<Option<(String, String)>> = Mutex::new(None);
 
+/// The organization's name, and the settings it set, which the settings window cannot change.
+static ORGANIZATION: Mutex<(Option<String>, Vec<String>)> = Mutex::new((None, Vec::new()));
+
+pub fn organization() -> (Option<String>, Vec<String>) {
+    ORGANIZATION.lock().unwrap().clone()
+}
+
 /// The organization's settings layer over the config file's; a `null` keeps the file's value.
 /// Fetched once, so a change applies on restart.
 pub fn with_settings(config: FirewallConfig) -> FirewallConfig {
@@ -28,13 +35,25 @@ pub fn with_settings(config: FirewallConfig) -> FirewallConfig {
     let fetched = std::thread::scope(|scope| {
         let fetch = || {
             let runtime = Runtime::try_new().map_err(|e| e.to_string())?;
-            runtime.block_on(get::<Map<String, Value>>(&config.api_url, key, "firewall/settings"))
+            runtime.block_on(async {
+                let settings: Map<String, Value> =
+                    get(&config.api_url, key, "firewall/settings").await?;
+                let name = get::<Value>(&config.api_url, key, "firewall/organization")
+                    .await
+                    .inspect_err(|error| warn!(%error, "the organization's name is unavailable"))
+                    .ok()
+                    .and_then(|organization| Some(organization["name"].as_str()?.to_owned()));
+                Ok::<_, String>((settings, name))
+            })
         };
         scope.spawn(fetch).join().unwrap_or_else(|_| Err("the fetch panicked".into()))
     });
-    let merged = fetched.and_then(|mut settings| {
+    let merged = fetched.and_then(|(mut settings, name)| {
         settings.retain(|_, value| !value.is_null());
-        config.with_layer(settings)
+        let managed = settings.keys().cloned().collect();
+        let merged = config.with_layer(settings)?;
+        *ORGANIZATION.lock().unwrap() = (name, managed);
+        Ok(merged)
     });
     match merged {
         Ok(merged) => {

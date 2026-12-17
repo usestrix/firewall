@@ -15,6 +15,11 @@ struct FirewallApp: App {
             ContentView(model: model)
         }
         .windowResizability(.contentSize)
+
+        Window("Firewall Settings", id: SettingsView.id) {
+            SettingsView(model: model)
+        }
+        .windowResizability(.contentSize)
     }
 }
 

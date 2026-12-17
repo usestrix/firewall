@@ -23,6 +23,11 @@ struct MenuBarView: View {
             SetupWindow.open(openWindow)
         }
 
+        Button("Settings…") {
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            openWindow(id: SettingsView.id)
+        }
+
         Button(model.screening ? "Pause" : "Resume") {
             Task { await model.setEnabled(!model.screening) }
         }
@@ -37,11 +42,6 @@ struct MenuBarView: View {
             Task { await model.allowNewPackages() }
         }
         .disabled(!model.screening)
-
-        Button("Sign in with Strix") {
-            Task { await model.signIn() }
-        }
-        .disabled(model.busy || !model.screening)
 
         if !model.blocked.isEmpty {
             Divider()
