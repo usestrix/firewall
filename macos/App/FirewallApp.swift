@@ -45,6 +45,12 @@ private struct MenuBarLabel: View {
             guard !model.configured else { return }
             SetupWindow.open(openWindow)
         }
+        .task {
+            await model.watchSignIn {
+                NSApplication.shared.activate(ignoringOtherApps: true)
+                openWindow(id: SettingsView.id)
+            }
+        }
     }
 
     /// Drawn from the alpha channel so it follows the theme, at the 15pt SF Symbols use in the 22pt menu bar.

@@ -87,7 +87,6 @@ final class FirewallModel: NSObject, ObservableObject {
         }
         Task { await watchBlocks() }
         Task { await watchUpdates() }
-        Task { await watchSignIn() }
     }
 
     // MARK: - Flows
@@ -290,11 +289,11 @@ final class FirewallModel: NSObject, ObservableObject {
     }
 
     /// Asks once for each expiry; Settings keeps offering the sign-in.
-    private func watchSignIn() async {
+    func watchSignIn(openSettings: () -> Void) async {
         var asked = false
-        while true {
+        while !Task.isCancelled {
             let expired = screening ? await settings()?.expired ?? false : false
-            if expired && !asked && SignInAlert.confirm() && AdminAuthorization.confirm() { await startSignIn() }
+            if expired && !asked && SignInAlert.confirm() { openSettings() }
             asked = expired
             try? await Task.sleep(for: .seconds(60))
         }
