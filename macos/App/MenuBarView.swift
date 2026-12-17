@@ -5,7 +5,7 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Text(model.screening ? "Screening downloads" : "Not running")
+        Text(model.screening ? "Screening package installation" : "Not running")
 
         if let version = model.update {
             Button("Update to \(version)") {
@@ -23,9 +23,11 @@ struct MenuBarView: View {
             SetupWindow.open(openWindow)
         }
 
-        Button("Settings…") {
-            NSApplication.shared.activate(ignoringOtherApps: true)
-            openWindow(id: SettingsView.id)
+        if model.screening {
+            Button("Settings…") {
+                NSApplication.shared.activate(ignoringOtherApps: true)
+                openWindow(id: SettingsView.id)
+            }
         }
 
         Button(model.screening ? "Pause" : "Resume") {

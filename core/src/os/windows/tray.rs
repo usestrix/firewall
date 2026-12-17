@@ -586,7 +586,7 @@ fn light_taskbar() -> bool {
 
 fn status_text(state: Option<ServiceState>) -> &'static str {
     match state {
-        Some(ServiceState::Running) => "Screening downloads",
+        Some(ServiceState::Running) => "Screening package installation",
         Some(ServiceState::Paused) => "Paused",
         _ => "Not running",
     }

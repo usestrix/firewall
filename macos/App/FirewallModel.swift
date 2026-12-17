@@ -489,7 +489,7 @@ final class FirewallModel: NSObject, ObservableObject {
             }
             throw FirewallError.screeningDidNotStart(manager.connection.status)
         }
-        return "Screening package downloads"
+        return "Screening package installation"
     }
 
     private func restartScreening() async throws -> String {
