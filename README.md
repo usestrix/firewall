@@ -68,7 +68,9 @@ Settings are in a `config.json`:
 
 - Machine-wide: `/Library/Application Support/Firewall/` on macOS, `%ProgramData%\Strix Firewall\`
   on Windows. Only an admin can edit it; restart from the menu bar or tray to apply. Anyone on the
-  machine can read it, so put `api_key` in a `service.json` beside it, which only admins can read.
+  machine can read it, so `api_key` is kept in a `service.json` beside it, which only admins can
+  read and command-prefix runs do not see. Signing in on macOS or `STRIX_API_KEY` at install on
+  Windows saves it there; do not create it by hand.
   On macOS, **Settings…** in the menu bar edits the hold, the allow window, `fail_open`, `telemetry`
   and `api_url`, and its **Sign In** signs you in through the browser and saves a key there.
 - Command prefix: `~/.config/firewall/` on Linux, `~/Library/Application Support/com.usestrix.firewall/`

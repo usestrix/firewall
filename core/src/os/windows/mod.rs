@@ -54,10 +54,12 @@ fn private_config_file() -> PathBuf {
 pub fn set_api_key(key: &str) -> std::io::Result<()> {
     ca::secure_data_dir()?;
     let file = private_config_file();
-    if !file.exists() {
+    if file.exists() {
+        ca::hide_from_users(&file)?;
+    } else {
+        ca::create_hidden(&file)?;
         std::fs::write(&file, "{}")?;
     }
-    ca::hide_from_users(&file)?;
     crate::config::set_api_key(&file, key)
 }
 

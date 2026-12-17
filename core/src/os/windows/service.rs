@@ -129,6 +129,8 @@ async fn start_screening(status: &ServiceStatusHandle) -> Result<Vec<&'static st
     options.use_hosts_file = ResolveHosts::Never;
     let resolver = HickoryDnsResolver::try_new_system_with_options(options)?;
     let _ = try_init_global_dns_resolver(resolver.clone());
+    // A user may have made the folder first, with their own config in it.
+    secure_data_dir()?;
     let private = private_config_file();
     // An admin may have created it by hand, readable like the rest of the folder.
     if private.exists() {
