@@ -18,6 +18,11 @@ struct ShownSettings: Codable {
     var organization: String?
 }
 
+struct Organization: Codable, Identifiable {
+    var id: String
+    var name: String
+}
+
 struct SettingsView: View {
     static let id = "settings"
     /// The config's default `api_url`.
@@ -89,6 +94,21 @@ struct SettingsView: View {
                         if let code = model.signInCode {
                             LabeledContent("Confirm this code in your browser") {
                                 Text(code).monospaced().textSelection(.enabled)
+                            }
+                        }
+                        if let organizations = model.signInOrganizations {
+                            LabeledContent("Report to") {
+                                Menu("Choose an organization") {
+                                    ForEach(organizations) { organization in
+                                        Button(organization.name) {
+                                            Task {
+                                                await model.signIn(to: organization)
+                                                await load()
+                                            }
+                                        }
+                                    }
+                                }
+                                .fixedSize()
                             }
                         }
                     }

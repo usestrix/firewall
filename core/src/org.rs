@@ -109,33 +109,53 @@ pub async fn sign_in(api_url: &str) -> Result<SignIn, String> {
     serde_json::from_value(reply).map_err(|e| format!("Strix did not start a sign-in: {e}"))
 }
 
-/// Waits for the approval; the key can only read firewall settings and report blocks.
+/// An approved sign-in, waiting for which of the user's organizations to report to.
+#[derive(Deserialize)]
+pub struct Approval {
+    selection_token: String,
+    /// Each has an `id` and a `name`.
+    pub organizations: Vec<Value>,
+}
+
+/// Waits for the approval.
 /// `device_id` and `device_name` tell the organization's admins which device reported a block.
-pub async fn signed_in_key(
+pub async fn approval(
     api_url: &str,
     sign_in: SignIn,
     device_id: &str,
     device_name: &str,
-) -> Result<String, String> {
+) -> Result<Approval, String> {
     let body = json!({
         "device_code": sign_in.device_code,
         "client": "firewall",
         "client_instance_id": device_id,
         "device_name": device_name,
+        "interactive": true,
     })
     .to_string();
     let deadline = Instant::now() + Duration::from_secs(sign_in.expires_in);
     while Instant::now() < deadline {
         tokio::time::sleep(Duration::from_secs(sign_in.interval)).await;
         let reply = post_unsigned(api_url, "cli/login/poll", body.clone()).await?;
-        if let Some(key) = reply["api_token"].as_str() {
-            return Ok(key.to_owned());
+        if reply["selection_token"].is_string() {
+            return serde_json::from_value(reply).map_err(|e| e.to_string());
         }
         if !matches!(reply["error"].as_str(), Some("authorization_pending" | "slow_down")) {
             return Err(reply["detail"].as_str().unwrap_or("Strix refused the sign-in").to_owned());
         }
     }
     Err("nobody approved the sign-in in time".into())
+}
+
+/// The key can only read firewall settings and report blocks.
+pub async fn key(api_url: &str, approval: &Approval, organization: &str) -> Result<String, String> {
+    let body =
+        json!({ "selection_token": approval.selection_token, "organization_id": organization });
+    let reply = post_unsigned(api_url, "cli/login/complete", body.to_string()).await?;
+    match reply["api_token"].as_str() {
+        Some(key) => Ok(key.to_owned()),
+        None => Err(reply["detail"].as_str().unwrap_or("Strix refused the sign-in").to_owned()),
+    }
 }
 
 async fn get<T: DeserializeOwned>(api_url: &str, key: &str, path: &str) -> Result<T, String> {

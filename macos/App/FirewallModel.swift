@@ -59,6 +59,8 @@ final class FirewallModel: NSObject, ObservableObject {
     /// The code the browser asks the user to confirm, while a sign-in waits.
     @Published private(set) var signInCode: String?
     @Published private(set) var signedIn = false
+    /// The user's organizations, while a sign-in waits for which one to report to.
+    @Published private(set) var signInOrganizations: [Organization]?
 
     private let logger = Logger(subsystem: FirewallIDs.appBundleID, category: "installer")
     private var pendingRequest: (request: OSSystemExtensionRequest, continuation: CheckedContinuation<Void, Error>)?
@@ -306,8 +308,25 @@ final class FirewallModel: NSObject, ObservableObject {
                 try await Task.sleep(nanoseconds: 2_000_000_000)
                 reply = try await providerMessage("signed-in")
             }
+            guard reply.hasPrefix("choose ") else { throw FirewallError.extensionRefused(reply) }
+            let organizations = try JSONDecoder().decode([Organization].self, from: Data(reply.dropFirst(7).utf8))
+            if organizations.count == 1 {
+                await signIn(to: organizations[0])
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+                signInOrganizations = organizations
+            }
+        } catch {
+            log("Could not sign in to Strix: \(error.localizedDescription)")
+        }
+    }
+
+    func signIn(to organization: Organization) async {
+        signInOrganizations = nil
+        do {
+            let reply = try await providerMessage("choose \(organization.id)")
             guard reply == "ok" else { throw FirewallError.extensionRefused(reply) }
-            log("Signed in to Strix")
+            log("Signed in to \(organization.name)")
             await restart()
         } catch {
             log("Could not sign in to Strix: \(error.localizedDescription)")
