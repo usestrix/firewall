@@ -70,7 +70,7 @@ Settings are in a `config.json`:
   on Windows. Only an admin can edit it; restart from the menu bar or tray to apply. Anyone on the
   machine can read it, so put `api_key` in a `service.json` beside it, which only admins can read.
   On macOS, **Settings…** in the menu bar edits the hold, the allow window, `fail_open`, `telemetry`
-  and `api_url`, and its **Sign In** signs you in through the browser and saves a key there.
+  and `api_url`.
 - Command prefix: `~/.config/firewall/` on Linux, `~/Library/Application Support/com.usestrix.firewall/`
   on macOS, `%APPDATA%\usestrix\firewall\config\` on Windows.
 
@@ -98,6 +98,19 @@ Settings are in a `config.json`:
 | `port` | `8080` | Local port for command-prefix mode. |
 | `api_key` | none | A Strix API key with `firewall:read` and `firewall:report`. Applies your organization's settings from the Strix app, which win over this file's, and its allow list adds to this one. |
 | `api_url` | `https://app.strix.ai/api/v1` | Where the Strix app is. |
+
+## Reporting to your Strix organization
+
+On macOS, while screening is running, choose **Sign In…** in the menu bar, then **Sign In** in Settings.
+Your browser opens; confirm the code that Settings shows. If you belong to several organizations,
+pick one under **Report to**.
+
+- Blocked installs are reported to that organization with this device's name. Its admins see them on
+  the Firewall page of the Strix app.
+- The organization's settings win over this machine's, and those are greyed out in Settings.
+- A sign-in lasts 90 days. **Sign Out** is in Settings.
+- For a self-hosted Strix, choose **On-prem URL** beside **Sign In** and enter its address.
+- On Windows and Linux, set `api_key` instead.
 
 ## Developing the macOS app
 
