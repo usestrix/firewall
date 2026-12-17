@@ -24,14 +24,13 @@ struct SettingsView: View {
     private static let cloud = "https://app.strix.ai/api/v1"
 
     @ObservedObject var model: FirewallModel
-    @State private var settings: FirewallSettings?
-    @State private var managed: [String] = []
-    @State private var signedIn = false
-    @State private var organization: String?
+    @State private var shown: ShownSettings?
     @State private var selfHosted = false
 
     var body: some View {
-        if let settings = Binding($settings) {
+        if let shown = Binding($shown) {
+            let settings = shown.settings
+            let managed = shown.wrappedValue.managed
             Form {
                 if !managed.isEmpty {
                     Label("Your organization has preset some options.", systemImage: "building.2")
@@ -50,10 +49,10 @@ struct SettingsView: View {
                         .disabled(managed.contains("fail_open"))
                 }
                 Section("Reporting") {
-                    if signedIn {
+                    if shown.wrappedValue.signed_in {
                         LabeledContent("Reporting to") {
                             HStack {
-                                Text(organization ?? "Signed in").foregroundStyle(.secondary)
+                                Text(shown.wrappedValue.organization ?? "Signed in").foregroundStyle(.secondary)
                                 Button("Sign Out") {
                                     Task {
                                         await model.signOut()
@@ -123,10 +122,7 @@ struct SettingsView: View {
 
     private func load() async {
         guard let shown = await model.settings() else { return }
-        settings = shown.settings
-        managed = shown.managed
-        signedIn = shown.signed_in
-        organization = shown.organization
+        self.shown = shown
         selfHosted = shown.settings.api_url != Self.cloud
     }
 
