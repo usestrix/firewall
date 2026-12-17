@@ -117,23 +117,19 @@ pub async fn signed_in_key(
     device_id: &str,
     device_name: &str,
 ) -> Result<String, String> {
-    let mut body = json!({
+    let body = json!({
         "device_code": sign_in.device_code,
         "client": "firewall",
         "client_instance_id": device_id,
         "device_name": device_name,
-    });
+    })
+    .to_string();
     let deadline = Instant::now() + Duration::from_secs(sign_in.expires_in);
     while Instant::now() < deadline {
         tokio::time::sleep(Duration::from_secs(sign_in.interval)).await;
-        let reply = post_unsigned(api_url, "cli/login/poll", body.to_string()).await?;
+        let reply = post_unsigned(api_url, "cli/login/poll", body.clone()).await?;
         if let Some(key) = reply["api_token"].as_str() {
             return Ok(key.to_owned());
-        }
-        // An older server takes no device details from a firewall.
-        if reply["error"] == "invalid_request" && body.get("device_name").is_some() {
-            body = json!({ "device_code": sign_in.device_code, "client": "firewall" });
-            continue;
         }
         if !matches!(reply["error"].as_str(), Some("authorization_pending" | "slow_down")) {
             return Err(reply["detail"].as_str().unwrap_or("Strix refused the sign-in").to_owned());
