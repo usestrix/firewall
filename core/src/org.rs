@@ -110,14 +110,30 @@ pub async fn sign_in(api_url: &str) -> Result<SignIn, String> {
 }
 
 /// Waits for the approval; the key can only read firewall settings and report blocks.
-pub async fn signed_in_key(api_url: &str, sign_in: SignIn) -> Result<String, String> {
-    let body = json!({ "device_code": sign_in.device_code, "client": "firewall" }).to_string();
+/// `device_id` and `device_name` tell the organization's admins which device reported a block.
+pub async fn signed_in_key(
+    api_url: &str,
+    sign_in: SignIn,
+    device_id: &str,
+    device_name: &str,
+) -> Result<String, String> {
+    let mut body = json!({
+        "device_code": sign_in.device_code,
+        "client": "firewall",
+        "client_instance_id": device_id,
+        "device_name": device_name,
+    });
     let deadline = Instant::now() + Duration::from_secs(sign_in.expires_in);
     while Instant::now() < deadline {
         tokio::time::sleep(Duration::from_secs(sign_in.interval)).await;
-        let reply = post_unsigned(api_url, "cli/login/poll", body.clone()).await?;
+        let reply = post_unsigned(api_url, "cli/login/poll", body.to_string()).await?;
         if let Some(key) = reply["api_token"].as_str() {
             return Ok(key.to_owned());
+        }
+        // An older server takes no device details from a firewall.
+        if reply["error"] == "invalid_request" && body.get("device_name").is_some() {
+            body = json!({ "device_code": sign_in.device_code, "client": "firewall" });
+            continue;
         }
         if !matches!(reply["error"].as_str(), Some("authorization_pending" | "slow_down")) {
             return Err(reply["detail"].as_str().unwrap_or("Strix refused the sign-in").to_owned());

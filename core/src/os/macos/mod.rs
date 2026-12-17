@@ -67,9 +67,13 @@ impl TransparentProxyHandler for Handler {
         Some(Bytes::from(match message.as_str() {
             "ca" => self.ca.pem.clone(),
             // This callback's thread has too small a stack for an HTTP request.
-            "sign-in" => tokio::spawn(sign_in(self.firewall.config.api_url.clone()))
-                .await
-                .unwrap_or_else(|error| format!("error: {error}")),
+            new if new.starts_with("sign-in ") => {
+                let (device_id, device_name) = new[8..].split_once(' ').unwrap_or_default();
+                let api_url = self.firewall.config.api_url.clone();
+                tokio::spawn(sign_in(api_url, device_id.to_owned(), device_name.to_owned()))
+                    .await
+                    .unwrap_or_else(|error| format!("error: {error}"))
+            }
             "signed-in" => SIGNED_IN.lock().unwrap().clone(),
             "settings" => settings(&self.firewall.config),
             new if new.starts_with("settings ") => {
@@ -143,7 +147,7 @@ fn handler(exec: Executor) -> Result<Handler, BoxError> {
 }
 
 /// Replies with the page to open and the code to show; the approval is awaited in the background.
-async fn sign_in(api_url: String) -> String {
+async fn sign_in(api_url: String, device_id: String, device_name: String) -> String {
     let sign_in = match org::sign_in(&api_url).await {
         Ok(sign_in) => sign_in,
         Err(error) => return format!("error: {error}"),
@@ -151,7 +155,7 @@ async fn sign_in(api_url: String) -> String {
     let page = format!("{} {}", sign_in.verification_uri_complete, sign_in.user_code);
     *SIGNED_IN.lock().unwrap() = "pending".to_owned();
     tokio::spawn(async move {
-        let outcome = match org::signed_in_key(&api_url, sign_in).await {
+        let outcome = match org::signed_in_key(&api_url, sign_in, &device_id, &device_name).await {
             Ok(key) => save_api_key(&key),
             Err(error) => format!("error: {error}"),
         };
