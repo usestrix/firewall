@@ -99,6 +99,49 @@ Settings are in a `config.json`:
 | `api_key` | none | A Strix API key with `firewall:read` and `firewall:report`. Applies your organization's settings from the Strix app, which win over this file's, and its allow list adds to this one. |
 | `api_url` | `https://app.strix.ai/api/v1` | Where the Strix app is. |
 
+## Developing the macOS app
+
+`macos/build.sh debug` builds a test copy and packages it as `macos/build/Firewall.pkg`. It needs `xcodegen`, and a `macos/.env` that sets `TEAM` (the Apple developer team ID). `macos/build.sh` makes a release build and also needs `NOTARY_PROFILE`.
+
+### Switching between a test build and a release
+
+A test build and a release are signed differently, and the installer will not replace an app with an older build. Switching either way takes three steps.
+
+1. Remove the installed app, and the installer's record of it:
+
+   ```sh
+   sudo rm -rf /Applications/StrixFirewall.app
+   sudo pkgutil --forget com.usestrix.firewall
+   ```
+
+2. Remove the firewall's keychain entries. Only the build that made them can read them, and the firewall makes new ones when it starts.
+
+   ```sh
+   sudo security delete-generic-password -s com.usestrix.firewall -a ca /Library/Keychains/System.keychain
+   sudo security delete-generic-password -s com.usestrix.firewall -a enclave-key /Library/Keychains/System.keychain
+   ```
+
+3. Install the other package, then click **Start screening**.
+
+### When screening does not start
+
+Read the firewall's log:
+
+```sh
+/usr/bin/log show --last 5m --info --predicate 'subsystem BEGINSWITH "com.usestrix.firewall"'
+```
+
+| Log line | Cause | Fix |
+|---|---|---|
+| `SecKeychainFindGenericPassword failed (OSStatus -25308` | The keychain entries were made by a differently signed build | Step 2 above |
+
+To check which build is installed:
+
+```sh
+defaults read /Applications/StrixFirewall.app/Contents/Info.plist CFBundleVersion
+systemextensionsctl list | grep usestrix
+```
+
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).
