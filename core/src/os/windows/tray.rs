@@ -156,6 +156,7 @@ struct BlockedPackage {
     version: Option<String>,
     filter: String,
     reason: String,
+    allow_minutes: u64,
 }
 
 impl BlockedPackage {
@@ -175,6 +176,14 @@ impl BlockedPackage {
     /// Malware is never allowed, and a new package only by version.
     fn trustable(&self) -> bool {
         !self.malicious() && self.version.is_some()
+    }
+
+    fn allow_label(&self) -> String {
+        match self.allow_minutes {
+            0 => "Allow Once".to_owned(),
+            1 => "Allow for 1 minute".to_owned(),
+            minutes => format!("Allow for {minutes} minutes"),
+        }
     }
 }
 
@@ -270,8 +279,12 @@ impl Tray {
             };
             let reason = MenuItem::new(reason, false, None);
             let trustable = package.trustable();
-            let once =
-                MenuItem::with_id(format!("{ALLOW_ONCE}:{i}"), "Allow Once", trustable, None);
+            let once = MenuItem::with_id(
+                format!("{ALLOW_ONCE}:{i}"),
+                package.allow_label(),
+                trustable,
+                None,
+            );
             let always =
                 MenuItem::with_id(format!("{ALLOW}:{i}"), "Trust this version", trustable, None);
             let items: &[&dyn IsMenuItem] =
@@ -350,8 +363,9 @@ fn alert(package: &BlockedPackage) -> Option<bool> {
         ("Held back a new package".to_owned(), text, STRIX_ICON)
     };
     let button = |id, text| TASKDIALOG_BUTTON { nButtonID: id, pszButtonText: text };
+    let once = HSTRING::from(package.allow_label());
     let allow = [
-        button(ALLOW_ONCE_BUTTON, w!("Allow Once")),
+        button(ALLOW_ONCE_BUTTON, PCWSTR(once.as_ptr())),
         button(TRUST_BUTTON, w!("Trust this version")),
     ];
     let buttons: &[_] = if package.trustable() { &allow } else { &[] };

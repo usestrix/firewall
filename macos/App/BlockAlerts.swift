@@ -8,12 +8,21 @@ struct BlockedPackage: Codable, Hashable, Identifiable {
     let version: String?
     let filter: String
     let reason: String
+    /// Absent from an extension older than the app.
+    let allow_minutes: Int?
 
     var label: String { version.map { "\(name) \($0)" } ?? name }
     /// The denylist and OSV only flag packages known to be malicious; the age check only holds back new ones.
     var malicious: Bool { filter != "age" }
     /// Malware is never allowed, and a new package only by version.
     var trustable: Bool { !malicious && version != nil }
+    var allowLabel: String {
+        switch allow_minutes ?? 0 {
+        case 0: "Allow Once"
+        case 1: "Allow for 1 minute"
+        case let minutes: "Allow for \(minutes) minutes"
+        }
+    }
 }
 
 enum Allowance {
@@ -41,7 +50,7 @@ enum BlockAlert {
             alert.messageText = "Held back a new package"
             setText(alert, "\(package.label) (\(package.eco)) \(package.reason).")
             if package.trustable {
-                alert.addButton(withTitle: "Allow Once")
+                alert.addButton(withTitle: package.allowLabel)
                 alert.addButton(withTitle: "Trust this version")
             }
         }

@@ -49,7 +49,7 @@ struct MenuBarView: View {
                 if !package.malicious {
                     Menu("Held back \(package.label) (\(package.eco))") {
                         Text(package.reason)
-                        Button("Allow Once") {
+                        Button(package.allowLabel) {
                             Task { await model.allow(package, .once) }
                         }
                         .disabled(model.busy || !package.trustable)

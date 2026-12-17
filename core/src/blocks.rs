@@ -25,6 +25,8 @@ pub struct BlockedPackage {
     pub version: Option<String>,
     pub filter: &'static str,
     pub reason: String,
+    /// `allow_window_minutes`, for the allow button's label.
+    pub allow_minutes: u64,
     #[serde(skip)]
     pid: Option<i32>,
 }
@@ -59,7 +61,8 @@ pub async fn block(
 /// An allow replies `late` if the download had stopped waiting.
 pub fn answer(firewall: &Firewall, config: &Path, request: &str) -> String {
     if request == "blocks" {
-        return serde_json::to_string(&take()).expect("blocks serialize");
+        return serde_json::to_string(&take(firewall.config.allow_window_minutes))
+            .expect("blocks serialize");
     }
     if request == "allow-window" {
         open_allow_window(firewall, None, ONCE);
@@ -79,10 +82,14 @@ pub fn answer(firewall: &Firewall, config: &Path, request: &str) -> String {
 }
 
 /// Hands each block over once.
-fn take() -> Vec<BlockedPackage> {
+fn take(allow_minutes: u64) -> Vec<BlockedPackage> {
     let mut blocks = lock();
     blocks.polled = Some(Instant::now());
-    std::mem::take(&mut blocks.unsent)
+    let mut unsent = std::mem::take(&mut blocks.unsent);
+    for block in &mut unsent {
+        block.allow_minutes = allow_minutes;
+    }
+    unsent
 }
 
 fn record(
@@ -114,6 +121,7 @@ fn record(
         version: pkg.version.clone(),
         filter,
         reason: reason.to_owned(),
+        allow_minutes: 0,
         pid,
     };
     push(&mut blocks.unsent, block.clone());
