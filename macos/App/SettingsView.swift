@@ -64,14 +64,14 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    Picker("Sign in to", selection: $selfHosted) {
-                        Text("Strix").tag(false)
-                        Text("On-prem URL").tag(true)
-                    }
-                    if selfHosted {
-                        TextField("URL", text: settings.api_url, prompt: Text(Self.cloud))
-                    }
                     if !signedIn {
+                        Picker("Sign in to", selection: $selfHosted) {
+                            Text("Strix").tag(false)
+                            Text("On-prem URL").tag(true)
+                        }
+                        if selfHosted {
+                            TextField("URL", text: settings.api_url, prompt: Text(Self.cloud))
+                        }
                         HStack {
                             Spacer()
                             Button("Sign In") {
