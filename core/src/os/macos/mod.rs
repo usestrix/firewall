@@ -195,7 +195,8 @@ fn settings(running: &FirewallConfig) -> String {
     serde_json::json!({
         "settings": settings,
         "managed": managed,
-        "signed_in": running.api_key.is_some(),
+        "signed_in": running.api_key.is_some() && !org::expired(),
+        "expired": running.api_key.is_some() && org::expired(),
         "organization": organization,
     })
     .to_string()

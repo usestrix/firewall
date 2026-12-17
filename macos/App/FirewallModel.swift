@@ -288,6 +288,17 @@ final class FirewallModel: NSObject, ObservableObject {
         }
     }
 
+    /// Asks once for each expiry; Settings keeps offering the sign-in.
+    func watchSignIn(openSettings: () -> Void) async {
+        var asked = false
+        while !Task.isCancelled {
+            let expired = screening ? await settings()?.expired ?? false : false
+            if expired && !asked && SignInAlert.confirm() { openSettings() }
+            asked = expired
+            try? await Task.sleep(for: .seconds(60))
+        }
+    }
+
     private func startSignIn() async {
         defer { signInCode = nil }
         do {
