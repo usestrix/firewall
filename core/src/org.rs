@@ -17,9 +17,15 @@ use time::OffsetDateTime;
 use tracing::{info, warn};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+const BATCH: Duration = Duration::from_secs(10);
+/// The most events the Strix app takes in one request.
+const BATCH_MAX: usize = 100;
 
 /// The API URL and key that blocks are reported to.
 static REPORT_TO: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// Allowed installs not yet reported.
+static ALLOWED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
 /// The organization's name, and the settings it set, which the settings window cannot change.
 static ORGANIZATION: Mutex<(Option<String>, Vec<String>)> = Mutex::new((None, Vec::new()));
@@ -83,21 +89,70 @@ pub fn report_to(config: &FirewallConfig) {
 /// Tells the Strix app, so the organization's admins see what was blocked.
 pub fn blocked(eco: &str, pkg: &Package, filter: &str, reason: &str) {
     let Some((api_url, key)) = REPORT_TO.lock().unwrap().clone() else { return };
-    let occurred_at = OffsetDateTime::now_utc().format(&Rfc3339).ok();
-    let event = json!({
-        "ecosystem": eco,
-        "name": pkg.name,
-        "version": pkg.version,
-        "filter": filter,
-        "reason": reason,
-        "occurred_at": occurred_at,
-    });
+    let mut event = event(eco, pkg, filter);
+    event["reason"] = reason.into();
     let body = json!({ "events": [event] }).to_string();
     tokio::spawn(async move {
         if let Err(error) = post(&api_url, &key, "firewall/events", body).await {
             warn!(%error, "could not report a block to the Strix app");
         }
     });
+}
+
+/// Tells the Strix app, so the organization's admins see what was installed.
+/// Reported together after `BATCH`, as one install fetches many packages.
+pub fn allowed(eco: &str, pkg: &Package, path: &str) {
+    // An index lookup names no version, and these fetch a version's metadata, not the package.
+    let lookup = [".info", ".mod", ".whl.metadata"].iter().any(|end| path.ends_with(end));
+    if pkg.version.is_none() || lookup || REPORT_TO.lock().unwrap().is_none() {
+        return;
+    }
+    let event = event(eco, pkg, "allow");
+    let mut pending = ALLOWED.lock().unwrap();
+    // Installs retry.
+    let same = |e: &Value| ["ecosystem", "name", "version"].iter().all(|k| e[k] == event[k]);
+    if pending.iter().any(same) {
+        return;
+    }
+    pending.push(event);
+    if pending.len() == 1 {
+        tokio::spawn(async {
+            tokio::time::sleep(BATCH).await;
+            send_allowed().await;
+        });
+    }
+}
+
+/// Reports the allowed installs still waiting, before the process exits.
+pub fn flush() {
+    if ALLOWED.lock().unwrap().is_empty() {
+        return;
+    }
+    match Runtime::try_new() {
+        Ok(runtime) => runtime.block_on(send_allowed()),
+        Err(error) => warn!(%error, "could not report installs to the Strix app"),
+    }
+}
+
+async fn send_allowed() {
+    let Some((api_url, key)) = REPORT_TO.lock().unwrap().clone() else { return };
+    let events = std::mem::take(&mut *ALLOWED.lock().unwrap());
+    for batch in events.chunks(BATCH_MAX) {
+        let body = json!({ "events": batch }).to_string();
+        if let Err(error) = post(&api_url, &key, "firewall/events", body).await {
+            warn!(%error, "could not report installs to the Strix app");
+        }
+    }
+}
+
+fn event(eco: &str, pkg: &Package, filter: &str) -> Value {
+    json!({
+        "ecosystem": eco,
+        "name": pkg.name,
+        "version": pkg.version,
+        "filter": filter,
+        "occurred_at": OffsetDateTime::now_utc().format(&Rfc3339).ok(),
+    })
 }
 
 /// A browser sign-in that Strix is waiting for someone to approve.

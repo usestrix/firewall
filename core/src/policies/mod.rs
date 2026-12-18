@@ -58,6 +58,9 @@ pub async fn decide(request_target: &str, firewall: &Firewall) -> Decision {
         },
     };
 
+    if let Check::Allowed(pkg) | Check::Unverified { pkg, .. } = &check {
+        crate::org::allowed(eco, pkg, path);
+    }
     Decision::Allow { target, check }
 }
 
@@ -74,6 +77,7 @@ pub async fn screen(url: &str, firewall: &Firewall, pid: Option<i32>) -> Option<
         Some((filter, Verdict::Deny(reason))) => {
             if crate::blocks::block(registry.eco, &pkg, filter, &reason, pid).await {
                 info!(eco = registry.eco, pkg = %pkg.label(), "allowed while held");
+                crate::org::allowed(registry.eco, &pkg, path);
                 return None;
             }
             crate::org::blocked(registry.eco, &pkg, filter, &reason);
@@ -82,6 +86,9 @@ pub async fn screen(url: &str, firewall: &Firewall, pid: Option<i32>) -> Option<
         Some((filter, Verdict::Unknown(e))) if !firewall.config.fail_open => {
             Some(format!("{} could not be checked by {filter} ({e})", pkg.label()))
         }
-        _ => None,
+        _ => {
+            crate::org::allowed(registry.eco, &pkg, path);
+            None
+        }
     }
 }
