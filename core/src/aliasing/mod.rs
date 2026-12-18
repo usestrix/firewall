@@ -52,6 +52,7 @@ pub fn run(port: u16, invocation: &Invocation, dir: Option<&Path>) -> std::io::R
     let status = command.status();
     #[cfg(windows)]
     let status = status.map_err(|error| windows::explain(error, &program));
+    crate::org::flush();
     let code = status?.code().unwrap_or(1);
     let manager = MANAGERS.iter().find(|manager| manager.command == invocation.program);
     match manager.and_then(|manager| manager.lockfile.as_ref()) {
