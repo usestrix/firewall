@@ -70,7 +70,7 @@ Settings are in a `config.json`:
   on Windows. Only an admin can edit it; restart from the menu bar or tray to apply. Anyone on the
   machine can read it, so put `api_key` in a `service.json` beside it, which only admins can read.
   On macOS, **Settings…** in the menu bar edits the hold, the allow window, `fail_open`, `telemetry`
-  and `api_url`, and its **Sign In** signs you in through the browser and saves a key there.
+  and `api_url`.
 - Command prefix: `~/.config/firewall/` on Linux, `~/Library/Application Support/com.usestrix.firewall/`
   on macOS, `%APPDATA%\usestrix\firewall\config\` on Windows.
 
@@ -98,6 +98,63 @@ Settings are in a `config.json`:
 | `port` | `8080` | Local port for command-prefix mode. |
 | `api_key` | none | A Strix API key with `firewall:read` and `firewall:report`. Applies your organization's settings from the Strix app, which win over this file's, and its allow list adds to this one. |
 | `api_url` | `https://app.strix.ai/api/v1` | Where the Strix app is. |
+
+## Reporting to your Strix organization
+
+On macOS, while screening is running, choose **Sign In…** in the menu bar, then **Sign In** in Settings.
+Your browser opens; confirm the code that Settings shows. If you belong to several organizations,
+pick one under **Report to**.
+
+- Blocked installs are reported to that organization with this device's name. Its admins see them on
+  the Firewall page of the Strix app.
+- The organization's settings win over this machine's, and those are greyed out in Settings.
+- A sign-in lasts 90 days. When it ends the app asks you to sign in again; until you do, nothing is
+  reported and the organization's settings stop applying. **Sign Out** is in Settings.
+- For a self-hosted Strix, choose **On-prem URL** beside **Sign In** and enter its address.
+- On Windows and Linux, set `api_key` instead.
+
+## Developing the macOS app
+
+`macos/build.sh debug` builds a test copy and packages it as `macos/build/Firewall.pkg`. It needs `xcodegen`, and a `macos/.env` that sets `TEAM` (the Apple developer team ID). `macos/build.sh` makes a release build and also needs `NOTARY_PROFILE`.
+
+### Switching between a test build and a release
+
+A test build and a release are signed differently, and the installer will not replace an app with an older build. Switching either way takes three steps.
+
+1. Remove the installed app, and the installer's record of it:
+
+   ```sh
+   sudo rm -rf /Applications/StrixFirewall.app
+   sudo pkgutil --forget com.usestrix.firewall
+   ```
+
+2. Remove the firewall's keychain entries. Only the build that made them can read them, and the firewall makes new ones when it starts.
+
+   ```sh
+   sudo security delete-generic-password -s com.usestrix.firewall -a ca /Library/Keychains/System.keychain
+   sudo security delete-generic-password -s com.usestrix.firewall -a enclave-key /Library/Keychains/System.keychain
+   ```
+
+3. Install the other package, then click **Start screening**.
+
+### When screening does not start
+
+Read the firewall's log:
+
+```sh
+/usr/bin/log show --last 5m --info --predicate 'subsystem BEGINSWITH "com.usestrix.firewall"'
+```
+
+| Log line | Cause | Fix |
+|---|---|---|
+| `SecKeychainFindGenericPassword failed (OSStatus -25308` | The keychain entries were made by a differently signed build | Step 2 above |
+
+To check which build is installed:
+
+```sh
+defaults read /Applications/StrixFirewall.app/Contents/Info.plist CFBundleVersion
+systemextensionsctl list | grep usestrix
+```
 
 ## License
 
