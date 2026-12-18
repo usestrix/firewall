@@ -101,14 +101,15 @@ pub fn blocked(eco: &str, pkg: &Package, filter: &str, reason: &str) {
 
 /// Tells the Strix app, so the organization's admins see what was installed.
 /// Reported together after `BATCH`, as one install fetches many packages.
-pub fn allowed(eco: &str, pkg: &Package) {
-    // A request without a version is an index lookup, not an install.
-    if pkg.version.is_none() || REPORT_TO.lock().unwrap().is_none() {
+pub fn allowed(eco: &str, pkg: &Package, path: &str) {
+    // An index lookup names no version, and these fetch a version's metadata, not the package.
+    let lookup = [".info", ".mod", ".whl.metadata"].iter().any(|end| path.ends_with(end));
+    if pkg.version.is_none() || lookup || REPORT_TO.lock().unwrap().is_none() {
         return;
     }
     let event = event(eco, pkg, "allow");
     let mut pending = ALLOWED.lock().unwrap();
-    // Go fetches a version's .info, .mod and .zip, and installs retry.
+    // Installs retry.
     let same = |e: &Value| ["ecosystem", "name", "version"].iter().all(|k| e[k] == event[k]);
     if pending.iter().any(same) {
         return;
