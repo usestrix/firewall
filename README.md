@@ -108,7 +108,8 @@ pick one under **Report to**.
 - Blocked installs are reported to that organization with this device's name. Its admins see them on
   the Firewall page of the Strix app.
 - The organization's settings win over this machine's, and those are greyed out in Settings.
-- A sign-in lasts 90 days. **Sign Out** is in Settings.
+- A sign-in lasts 90 days. When it ends the app asks you to sign in again; until you do, nothing is
+  reported and the organization's settings stop applying. **Sign Out** is in Settings.
 - For a self-hosted Strix, choose **On-prem URL** beside **Sign In** and enter its address.
 - On Windows and Linux, set `api_key` instead.
 
