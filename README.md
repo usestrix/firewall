@@ -68,7 +68,9 @@ Settings are in a `config.json`:
 
 - Machine-wide: `/Library/Application Support/Firewall/` on macOS, `%ProgramData%\Strix Firewall\`
   on Windows. Only an admin can edit it; restart from the menu bar or tray to apply. Anyone on the
-  machine can read it, so put `api_key` in a `service.json` beside it, which only admins can read.
+  machine can read it, so `api_key` is kept in a `service.json` beside it, which only admins can
+  read and command-prefix runs do not see. Signing in on macOS or `STRIX_API_KEY` at install on
+  Windows saves it there; do not create it by hand.
   On macOS, **Settings…** in the menu bar edits the hold, the allow window, `fail_open`, `telemetry`
   and `api_url`.
 - Command prefix: `~/.config/firewall/` on Linux, `~/Library/Application Support/com.usestrix.firewall/`
@@ -96,7 +98,7 @@ Settings are in a `config.json`:
 | `fail_open` | `true` | Allow a package when it can't be checked. |
 | `telemetry` | `true` | Log anonymized usage events to Strix. |
 | `port` | `8080` | Local port for command-prefix mode. |
-| `api_key` | none | A Strix API key with `firewall:read` and `firewall:report`. Applies your organization's settings from the Strix app, which win over this file's, and its allow list adds to this one. |
+| `api_key` | none | A Strix API key with `firewall:read` and `firewall:report`. Machine-wide it goes in `service.json`; on Windows `msiexec /i strix-firewall-x86_64-pc-windows-msvc.msi STRIX_API_KEY=...` puts it there at install. Applies your organization's settings from the Strix app, which win over this file's, and its allow list adds to this one. |
 | `api_url` | `https://app.strix.ai/api/v1` | Where the Strix app is. |
 
 ## Reporting to your Strix organization

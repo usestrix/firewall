@@ -5,6 +5,7 @@ use rama::http::header::CONTENT_TYPE;
 use rama::http::service::client::HttpClientExt;
 use rama::rt::blocking::Runtime;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 use time::format_description::well_known::Rfc3339;
@@ -25,6 +26,9 @@ static TELEMETRY: LazyLock<Option<Telemetry>> = LazyLock::new(|| {
     let session = format!("{:016x}", rand::random::<u64>());
     Some(Telemetry { key, session, events: Mutex::default() })
 });
+
+/// The organization turned it off, which the config read above cannot know.
+static OFF: AtomicBool = AtomicBool::new(false);
 
 /// How the firewall is running: "extension", "service", "wrapper" or "proxy".
 static MODE: OnceLock<&'static str> = OnceLock::new();
@@ -58,6 +62,11 @@ pub fn screened_package(eco: &str, pkg: &Package, reason: Option<&str>) {
 
 pub fn set_mode(mode: &'static str) {
     MODE.set(mode).ok();
+}
+
+/// Called once the organization's settings are in.
+pub fn apply(config: &FirewallConfig) {
+    OFF.store(!config.telemetry, Ordering::Relaxed);
 }
 
 pub fn error(kind: &'static str) {
@@ -101,7 +110,7 @@ fn record(event: &str, mut properties: Value) {
 pub async fn send() {
     let Some(telemetry) = &*TELEMETRY else { return };
     let batch = std::mem::take(&mut *telemetry.events.lock().expect("telemetry lock"));
-    if batch.is_empty() {
+    if batch.is_empty() || OFF.load(Ordering::Relaxed) {
         return;
     }
     let body = json!({ "api_key": telemetry.key, "batch": batch });

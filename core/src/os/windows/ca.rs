@@ -9,9 +9,12 @@ use std::io;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::warn;
+use windows::Win32::Foundation::{CloseHandle, GENERIC_WRITE};
 use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
 use windows::Win32::Security::*;
-use windows::Win32::Storage::FileSystem::CreateDirectoryW;
+use windows::Win32::Storage::FileSystem::{
+    CreateDirectoryW, CreateFileW, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_MODE,
+};
 use windows_registry::Type;
 
 /// SYSTEM and admins write, users only read, so no one else can plant a CA for node.
@@ -22,6 +25,8 @@ const DATA_DIR_ACL: &str = concat!(
     "(A;OICI;FA;;;BA)",   // allow Administrators full control
     "(A;OICI;FRFX;;;BU)", // allow Users read and execute only
 );
+
+const HIDDEN_ACL: &str = "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)";
 
 /// 1970 in FILETIME, which counts 100 ns from 1601.
 const FILETIME_UNIX_EPOCH: u128 = 116_444_736_000_000_000;
@@ -102,11 +107,35 @@ pub(super) fn secure_data_dir() -> io::Result<PathBuf> {
 
 /// Leaves `file` to SYSTEM and admins, and owned by admins, as an owner can read it back.
 pub(super) fn hide_from_users(file: &Path) -> io::Result<()> {
-    let acl = security_descriptor("O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)")?;
+    let acl = security_descriptor(HIDDEN_ACL)?;
     let info = OWNER_SECURITY_INFORMATION
         | DACL_SECURITY_INFORMATION
         | PROTECTED_DACL_SECURITY_INFORMATION;
     unsafe { SetFileSecurityW(&HSTRING::from(file), info, PSECURITY_DESCRIPTOR(acl.0)).ok()? };
+    Ok(())
+}
+
+/// Hidden from the start, so no user holds a handle opened while it was readable.
+pub(super) fn create_hidden(file: &Path) -> io::Result<()> {
+    let acl = security_descriptor(HIDDEN_ACL)?;
+    let attributes = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: acl.0,
+        bInheritHandle: false.into(),
+    };
+    let (path, share) = (HSTRING::from(file), FILE_SHARE_MODE(0));
+    let created = unsafe {
+        CreateFileW(
+            &path,
+            GENERIC_WRITE.0,
+            share,
+            Some(&attributes),
+            CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL,
+            None,
+        )?
+    };
+    unsafe { CloseHandle(created)? };
     Ok(())
 }
 
