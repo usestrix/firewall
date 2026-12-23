@@ -5,6 +5,8 @@ enum Updates {
 
     static let checkInterval: Duration = .seconds(4 * 60 * 60)
 
+    static var skipped: String? { UserDefaults.standard.string(forKey: "skippedUpdate") }
+
     private struct Release: Decodable {
         let tag_name: String
     }
@@ -53,8 +55,13 @@ enum Updates {
         alert.informativeText = "You have \(current). Updating asks for your password and restarts Firewall."
         alert.addButton(withTitle: "Update")
         alert.addButton(withTitle: "Later")
+        alert.addButton(withTitle: "Skip This Update")
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { Task { await install(version) } }
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: Task { await install(version) }
+        case .alertThirdButtonReturn: UserDefaults.standard.set(version, forKey: "skippedUpdate")
+        default: break
+        }
     }
 
     @MainActor static func reportNone() {
