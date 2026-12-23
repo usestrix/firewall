@@ -366,7 +366,7 @@ final class FirewallModel: NSObject, ObservableObject {
         while true {
             if let version = await Updates.available(), version != update {
                 update = version
-                Updates.prompt(version)
+                if version != Updates.skipped { Updates.prompt(version) }
             }
             try? await Task.sleep(for: Updates.checkInterval)
         }
